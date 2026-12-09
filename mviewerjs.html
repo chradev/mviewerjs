@@ -162,6 +162,15 @@
 
         				var strapDownScriptElement = document.createElement('script');
         				strapDownScriptElement.setAttribute('src', './libs/markdown/strapdown.js');
+                       // Wait for strapdown.js to load and run before looking for .navbar-inner
+                        strapDownScriptElement.onload = function() {
+                            if (title === null || title === "") { 
+                                var navbar = document.querySelector('.navbar-inner');
+                                if (navbar) {
+                                    navbar.style.display = 'none';
+                                }
+                            }
+                        };
         				document.head.appendChild(strapDownScriptElement);
 
         			}
