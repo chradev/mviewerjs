@@ -18,6 +18,10 @@
         <script src="https://cdn.jsdelivr.net/npm/jzz-gui-player"></script>
         <script src="https://code.jquery.com/jquery-3.5.0.js""></script>
         <script src="https://unpkg.com/audiomotion-analyzer/dist"></script>
+<!--
+        <script src="./libs/markdown/strapdown.js"></script>
+        <script src="./libs/dflip/js/dflip.min.js"></script>
+-->
         <style>
             h2 { margin: 8px; }
             .common_table{ display:table; }
@@ -26,11 +30,122 @@
             .table {display:block; }
             .row { display:block;}
             .cell {display:inline-block;}
+
+  /* Пълно скриване на новата и старата горна лента на Google Translate */
+  iframe.skiptranslate,
+  .goog-te-banner-frame.skiptranslate,
+  .VIpgJd-ZVi9od-ORHb-OEVmcd,
+  .goog-te-gadget-icon,
+  #goog-gt-tt,
+  .goog-te-balloon-frame,
+  .VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+  div#goog-gt- {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Предотвратяване на изместването на страницата надолу от Google */
+  body {
+    top: 0px !important;
+    position: static !important;
+  }
+
+  #google_translate_element {
+    display: none !important;
+  }
+
+  /* Фиксирана лента в горния десен ъгъл */
+  #md-lang-toolbar {
+    display: none;
+    position: fixed;
+    top: 10px;
+    right: 15px;
+    z-index: 99999;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid #2fa4e7;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    padding: 3px 6px;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  #md-lang-toolbar button {
+    background: transparent;
+    border: none;
+    border-right: 1px solid #ddd;
+    padding: 4px 8px;
+    cursor: pointer;
+    color: #333;
+    font-weight: 600;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  #md-lang-toolbar button:last-of-type {
+    border-right: none;
+  }
+
+  #md-lang-toolbar button:hover {
+    background: #e8f4fc;
+    color: #1976d2;
+  }
+
+  #md-lang-toolbar button.active-lang {
+    background: #2fa4e7;
+    color: #fff;
+    border-radius: 3px;
+  }
+
+  /* Изскачащо меню с отметки при натискане на + */
+  #md-lang-popup {
+    display: none;
+    position: fixed;
+    top: 46px;
+    right: 15px;
+    z-index: 100000;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    padding: 10px;
+    width: 210px;
+    max-height: 280px;
+    overflow-y: auto;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 13px;
+  }
+
+  #md-lang-popup label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px;
+    cursor: pointer;
+    margin: 0;
+    font-weight: normal;
+  }
+
+  #md-lang-popup label:hover {
+    background: #f5f5f5;
+  }
         </style>
 	</head>
 	<body>
         <!-- Staff to show MD content -->
 		<div style="display: inline-block; position: fixed; top: 0; bottom: 0; left: 0; right: 0; width: 200px; height: 100px; margin: auto; font-size: 22px; font-weight: bold;" id="loading">Loading ...</div>
+<!-- Скрит контейнер за Google Translate -->
+<div id="google_translate_element"></div>
+
+<!-- Лента с бутони за превод на MD файлове -->
+<div id="md-lang-toolbar" class="notranslate" translate="no">
+  <!-- Бутоните се генерират автоматично от JavaScript -->
+</div>
+
+<!-- Изскачащ панел с отметки за допълнителни езици -->
+<div id="md-lang-popup" class="notranslate" translate="no"></div>
 		<textarea theme="cerulean-chr" style="display:none;" id="content"></textarea>
 
         <!-- Staff to show Normal FLipbook class="container" -->
@@ -70,7 +185,215 @@
           <div><div id=pianoe></div><div><h2 id='log14'></h2></div><br></div>
           <div><div id=pianof></div><div><h2 id='log15'></h2></div><br></div>
         </div>
-	</body>
+    
+<script>
+  // 1. Винаги изчистваме старата бисквитка на Google Translate при зареждане, за да стартираме в "Orig"
+  function clearGoogleTranslateCookies() {
+    const domain = location.hostname;
+    const parts = domain.split('.');
+    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=' + domain;
+    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=.' + domain;
+    if (parts.length >= 2) {
+      const rootDomain = parts.slice(-2).join('.');
+      document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=.' + rootDomain;
+    }
+  }
+  clearGoogleTranslateCookies();
+
+  const BASE_LANGUAGES = [
+    { code: 'orig', label: 'Orig' },
+    { code: 'bg', label: 'BG' },
+    { code: 'en', label: 'EN' },
+    { code: 'de', label: 'DE' },
+    { code: 'fr', label: 'FR' }
+  ];
+
+  const EXTRA_LANGUAGES = [
+    { code: 'es', label: 'ES', name: 'Español (ES)' },
+    { code: 'it', label: 'IT', name: 'Italiano (IT)' },
+    { code: 'ru', label: 'RU', name: 'Русский (RU)' },
+    { code: 'uk', label: 'UK', name: 'Українська (UK)' },
+    { code: 'ro', label: 'RO', name: 'Română (RO)' },
+    { code: 'el', label: 'EL', name: 'Ελληνικά (EL)' },
+    { code: 'tr', label: 'TR', name: 'Türkçe (TR)' },
+    { code: 'pl', label: 'PL', name: 'Polski (PL)' },
+    { code: 'nl', label: 'NL', name: 'Nederlands (NL)' },
+    { code: 'pt', label: 'PT', name: 'Português (PT)' },
+    { code: 'ja', label: 'JA', name: '日本語 (JA)' },
+    { code: 'zh-CN', label: 'ZH', name: '中文 (ZH)' }
+  ];
+
+  const STORAGE_KEY = 'mviewerjs_extra_langs';
+  let currentActiveLang = 'orig';
+
+  function getUserExtraLangs() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      return Array.isArray(saved) ? saved : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveUserExtraLangs(codes) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(codes));
+  }
+
+  function renderLangToolbar() {
+    const toolbar = document.getElementById('md-lang-toolbar');
+    if (!toolbar) return;
+    toolbar.innerHTML = '';
+
+    BASE_LANGUAGES.forEach(lang => {
+      toolbar.appendChild(createLangButton(lang.code, lang.label));
+    });
+
+    const plusBtn = document.createElement('button');
+    plusBtn.textContent = '+';
+    plusBtn.title = 'Добави или премахни езици';
+    plusBtn.onclick = toggleLangPopup;
+    toolbar.appendChild(plusBtn);
+
+    const userExtras = getUserExtraLangs();
+    userExtras.forEach(code => {
+      const langObj = EXTRA_LANGUAGES.find(l => l.code === code);
+      if (langObj) {
+        toolbar.appendChild(createLangButton(langObj.code, langObj.label));
+      }
+    });
+  }
+
+  function createLangButton(code, label) {
+    const btn = document.createElement('button');
+    btn.textContent = label;
+    btn.dataset.lang = code;
+    if (currentActiveLang === code) {
+      btn.classList.add('active-lang');
+    }
+    btn.onclick = () => selectLanguage(code);
+    return btn;
+  }
+
+  function toggleLangPopup(event) {
+    event.stopPropagation();
+    const popup = document.getElementById('md-lang-popup');
+    if (popup.style.display === 'block') {
+      popup.style.display = 'none';
+      return;
+    }
+
+    const userExtras = getUserExtraLangs();
+    popup.innerHTML = '<div style="font-weight:bold; margin-bottom:6px; border-bottom:1px solid #eee; padding-bottom:4px;">Допълнителни езици:</div>';
+
+    EXTRA_LANGUAGES.forEach(lang => {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = userExtras.includes(lang.code);
+
+      checkbox.onchange = () => {
+        let updated = getUserExtraLangs();
+        if (checkbox.checked) {
+          if (!updated.includes(lang.code)) updated.push(lang.code);
+        } else {
+          updated = updated.filter(c => c !== lang.code);
+          if (currentActiveLang === lang.code) {
+            selectLanguage('orig');
+          }
+        }
+        saveUserExtraLangs(updated);
+        renderLangToolbar();
+      };
+
+      label.appendChild(checkbox);
+      label.appendChild(document.createTextNode(lang.name));
+      popup.appendChild(label);
+    });
+
+    popup.style.display = 'block';
+  }
+
+  document.addEventListener('click', (e) => {
+    const popup = document.getElementById('md-lang-popup');
+    const toolbar = document.getElementById('md-lang-toolbar');
+    if (popup && !popup.contains(e.target) && toolbar && !toolbar.contains(e.target)) {
+      popup.style.display = 'none';
+    }
+  });
+
+  function protectMarkdownCode() {
+    document.querySelectorAll('pre, code').forEach(el => {
+      el.classList.add('notranslate');
+      el.setAttribute('translate', 'no');
+    });
+  }
+
+  function selectLanguage(targetLang) {
+    currentActiveLang = targetLang;
+    renderLangToolbar();
+    protectMarkdownCode();
+
+    if (targetLang === 'orig') {
+      clearGoogleTranslateCookies();
+
+      const gtIframe = document.querySelector('iframe.skiptranslate, .goog-te-banner-frame, .VIpgJd-ZVi9od-ORHb-OEVmcd');
+      if (gtIframe && gtIframe.contentDocument) {
+        const restoreBtn = gtIframe.contentDocument.querySelector('button[id*="restore"]');
+        if (restoreBtn) {
+          restoreBtn.click();
+          return;
+        }
+      }
+      location.reload();
+      return;
+    }
+
+    const gtCombo = document.querySelector('.goog-te-combo');
+    if (gtCombo) {
+      gtCombo.value = targetLang;
+      gtCombo.dispatchEvent(new Event('change'));
+    }
+  }
+
+  function googleTranslateElementInit() {
+    new google.translate.TranslateElement({
+      pageLanguage: 'auto',
+      autoDisplay: false
+    }, 'google_translate_element');
+  }
+
+  const mdObserver = new MutationObserver(() => {
+    const contentArea = document.getElementById('content');
+    const loadingDiv = document.getElementById('loading');
+    const toolbar = document.getElementById('md-lang-toolbar');
+
+    const text = contentArea ? (contentArea.value || contentArea.textContent || '') : '';
+    const isLoaded = text.trim().length > 0 && (!loadingDiv || loadingDiv.style.display === 'none');
+
+    if (isLoaded) {
+      mdObserver.disconnect();
+      if (toolbar) toolbar.style.display = 'inline-flex';
+      protectMarkdownCode();
+    }
+  });
+
+  mdObserver.observe(document.body, { childList: true, subtree: true });
+
+  window.addEventListener('load', () => {
+    clearGoogleTranslateCookies();
+    renderLangToolbar();
+
+    var gtScript = document.createElement('script');
+    var sub = 'translate';
+    var dom = ['google', 'com'].join('.');
+    var path = '/translate_a/element.js?cb=googleTranslateElementInit';
+    gtScript.src = 'https://' + sub + '.' + dom + path;
+    gtScript.async = true;
+    document.body.appendChild(gtScript);
+  });
+</script>
+</body>
 	<script>
 		var xmlHttp = null;
 		var title = getParameterByName('title');
@@ -80,12 +403,12 @@
 		var pMode = getParameterByName('pMode');
 		var pTime = getParameterByName('pTime');
 
-	        var fileName = '';
-	        var fileExt  = '';
-	        var mp3Name  = '';
-	        var mp3Ext   = '';
-	        var player;
-	
+        var fileName = '';
+        var fileExt  = '';
+        var mp3Name  = '';
+        var mp3Ext   = '';
+        var player;
+
 		function getParameterByName(name) {
 			var url = window.location.href;
 			var regex = new RegExp("[?&]" + name.replace(/[\[\]]/g, "\\$&") + "(=([^&#]*)|&|#|$)");
@@ -94,54 +417,56 @@
 			if(results[2] === '') { return null; }
 			return decodeURIComponent(results[2].replace(/\+/g, " "));
 		}
-	
-	        function printNote() {
-	       	  var noteElement = document.getElementById('note');
-	          noteElement.innerHTML = '';
-	          if (fileExt.toLowerCase() === 'pdf' || (fileExt.toLowerCase() === 'md' && mp3 !== null)) {
-	              noteElement.innerHTML += '&nbsp;&nbsp;<b>Showing: </b>' + fileName + '.' + fileExt;
-	          } 
-	          if(mp3 !== null) {
-	            if (mp3Ext.toLowerCase() === 'mid') {
-	                let fileMIDI = player.fileInput.files[0];
-	                if (fileMIDI) {
-	                    noteElement.innerHTML += '<br>&nbsp;&nbsp;<b>Playing: </b>' + fileMIDI.name;
-	                } else {
-	                    noteElement.innerHTML += '<br>&nbsp;&nbsp;<b>Playing: </b>' + mp3Name + '.' + mp3Ext;
-	                }
-	                noteElement.innerHTML += ' (' + msToTime(player.durationMS()) + ')';
-	            } else {
-	                noteElement.innerHTML += '<br>&nbsp;&nbsp;<b>Playing: </b>' + mp3Name + '.' + mp3Ext;
-	            }
-	          }
-	          if (fileExt.toLowerCase() === 'pdf') {
-	            if (mp3 === null) {
-	              noteElement.innerHTML += "<br>&nbsp;&nbsp;<b>Note: </b> For manual operation, put to pause the book.";
-	            } else {
-	              noteElement.innerHTML += "<br>&nbsp;&nbsp;<b>Note: </b> For manual operation, put to pause the book and/or the music.";
-	            }
-	          }
-	        }
-	
-	        function formatByteSize(bytes) {
-	            if(bytes < 1024) return bytes + " B";
-	            else if(bytes < 1048576) return(bytes / 1024).toFixed(1) + " kB";
-	            else if(bytes < 1073741824) return(bytes / 1048576).toFixed(1) + " MB";
-	            else return(bytes / 1073741824).toFixed(1) + " GB";
-	        }
-	
-	        function msToTime(duration) {
-	          var milliseconds = Math.floor((duration % 1000) / 100),
-	            seconds = Math.floor((duration / 1000) % 60),
-	            minutes = Math.floor((duration / (1000 * 60)) % 60),
-	            hours = Math.floor((duration / (1000 * 60 * 60)) % 24);
-	          hours = (hours < 10) ? "0" + hours : hours;
-	          minutes = (minutes < 10) ? "0" + minutes : minutes;
-	          seconds = (seconds < 10) ? "0" + seconds : seconds;
-	          return hours + ":" + minutes + ":" + seconds + "." + milliseconds;
-	        }
 
-		if (title !== null) { document.title = title; }
+        function printNote() {
+       	  var noteElement = document.getElementById('note');
+          noteElement.innerHTML = '';
+          if (fileExt.toLowerCase() === 'pdf' || (fileExt.toLowerCase() === 'md' && mp3 !== null)) {
+              noteElement.innerHTML += '&nbsp;&nbsp;<b>Showing: </b>' + fileName + '.' + fileExt;
+          } 
+          if(mp3 !== null) {
+            if (mp3Ext.toLowerCase() === 'mid') {
+                let fileMIDI = player.fileInput.files[0];
+                if (fileMIDI) {
+                    noteElement.innerHTML += '<br>&nbsp;&nbsp;<b>Playing: </b>' + fileMIDI.name;
+                } else {
+                    noteElement.innerHTML += '<br>&nbsp;&nbsp;<b>Playing: </b>' + mp3Name + '.' + mp3Ext;
+                }
+                noteElement.innerHTML += ' (' + msToTime(player.durationMS()) + ')';
+            } else {
+                noteElement.innerHTML += '<br>&nbsp;&nbsp;<b>Playing: </b>' + mp3Name + '.' + mp3Ext;
+            }
+          }
+          if (fileExt.toLowerCase() === 'pdf') {
+            if (mp3 === null) {
+              noteElement.innerHTML += "<br>&nbsp;&nbsp;<b>Note: </b> For manual operation, put to pause the book.";
+            } else {
+              noteElement.innerHTML += "<br>&nbsp;&nbsp;<b>Note: </b> For manual operation, put to pause the book and/or the music.";
+            }
+          }
+        }
+
+        function formatByteSize(bytes) {
+            if(bytes < 1024) return bytes + " B";
+            else if(bytes < 1048576) return(bytes / 1024).toFixed(1) + " kB";
+            else if(bytes < 1073741824) return(bytes / 1048576).toFixed(1) + " MB";
+            else return(bytes / 1073741824).toFixed(1) + " GB";
+        }
+
+        function msToTime(duration) {
+          var milliseconds = Math.floor((duration % 1000) / 100),
+            seconds = Math.floor((duration / 1000) % 60),
+            minutes = Math.floor((duration / (1000 * 60)) % 60),
+            hours = Math.floor((duration / (1000 * 60 * 60)) % 24);
+          hours = (hours < 10) ? "0" + hours : hours;
+          minutes = (minutes < 10) ? "0" + minutes : minutes;
+          seconds = (seconds < 10) ? "0" + seconds : seconds;
+          return hours + ":" + minutes + ":" + seconds + "." + milliseconds;
+        }
+
+		if (title !== null && title !== "") { 
+            document.title = title; 
+        }
 		if(file !== null) {
 			fileName = file.substring(file.lastIndexOf('/') + 1, file.lastIndexOf('.'));
 			fileExt = file.substring(file.lastIndexOf('.') + 1);
@@ -162,6 +487,7 @@
 
         				var strapDownScriptElement = document.createElement('script');
         				strapDownScriptElement.setAttribute('src', './libs/markdown/strapdown.js');
+
                        // Wait for strapdown.js to load and run before looking for .navbar-inner
                         strapDownScriptElement.onload = function() {
                             if (title === null || title === "") { 
@@ -172,18 +498,17 @@
                             }
                         };
         				document.head.appendChild(strapDownScriptElement);
-
         			}
         		};
         		xmlHttp.open('GET', file + '?' + new Date().getTime(), true);
         		xmlHttp.send();
             } else if (fileExt === 'pdf') {
-		var df_manual_book = document.getElementById('df_manual_book');
+   				var df_manual_book = document.getElementById('df_manual_book');
                 df_manual_book.setAttribute('source', file);
 
-		var strapDownScriptElement = document.createElement('script');
-		strapDownScriptElement.setAttribute('src', './libs/dflip/js/dflip.min.js');
-		document.head.appendChild(strapDownScriptElement);
+  				var strapDownScriptElement = document.createElement('script');
+  				strapDownScriptElement.setAttribute('src', './libs/dflip/js/dflip.min.js');
+  				document.head.appendChild(strapDownScriptElement);
 
               	if(mp3 !== null) {
                     var option_df_manual_book = {soundEnable: false, pageMode: pMode, singlePageMode: 2, autoPlay: true, autoPlayDuration: pTime, autoPlayStart: true };
@@ -350,6 +675,7 @@
             }
         }
         printNote();
-	document.getElementById('loading').style.display = 'none';
+		document.getElementById('loading').style.display = 'none';
 	</script>
 </html>
+
