@@ -9,6 +9,7 @@ This is a project for a web multi-viewer written entirely in HTML and JavaScript
 
 * **Instant Language Switching:** A floating toolbar (`| Orig | BG | EN | DE | FR | + |`) appears automatically in the top-right corner whenever a Markdown file is loaded, allowing users to translate content into their preferred language or revert to the original text (`Orig`) with a single click.
 * **Customizable Language List:** Clicking the **`+`** button opens a selection menu with checkboxes for additional languages (Spanish, Italian, Russian, Ukrainian, Romanian, Greek, Turkish, Polish, Dutch, Portuguese, Japanese, Chinese, etc.). User selections are saved locally in the browser (`localStorage`).
+* **Fast Mathematical Typography (KaTeX):** Supports inline (`$...$`, `\(...\)`) and display (`$$...$$`, `\[...\]`) LaTeX formulas rendered cleanly via KaTeX. A pre-parse regex guard protects formulas from Markdown formatting conflicts, while `notranslate` attributes preserve equations and inline code blocks during translation.
 * **Per-Document Control & Code Protection:** Every document loads in its original language by default so readers maintain full control over when to translate, while code blocks (`<pre>`, `<code>`) are automatically protected (`notranslate`) to preserve syntax and formatting.
 
 The main features of the mViewerJS is to help in the visualization of files like MD, PDF, MIDI, etc. The visualization is supported by a single file,  mviewerjs.html and includes:
