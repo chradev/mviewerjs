@@ -28,29 +28,6 @@
             .row { display:block;}
             .cell {display:inline-block;}
 
-            /* Пълно скриване на новата и старата горна лента на Google Translate */
-            iframe.skiptranslate,
-            .goog-te-banner-frame.skiptranslate,
-            .VIpgJd-ZVi9od-ORHb-OEVmcd,
-            .goog-te-gadget-icon,
-            #goog-gt-tt,
-            .goog-te-balloon-frame,
-            .VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
-            div#goog-gt- {
-              display: none !important;
-              visibility: hidden !important;
-            }
-
-            /* Предотвратяване на изместването на страницата надолу от Google */
-            body {
-              top: 0px !important;
-              position: static !important;
-            }
-
-            #google_translate_element {
-              display: none !important;
-            }
-
             /* Фиксирана лента в горния десен ъгъл */
             #md-lang-toolbar {
               display: none;
@@ -141,10 +118,11 @@
             /* Скриване на помощния MathML слой на KaTeX, за да не се дублират формулите */
             .katex-mathml { display: none !important; }
 
-            /* Принуждаване на Google Translate да превежда всеки текстов сегмент поотделно, без да пипа KaTeX */
-            .gt-seg {
-              display: inline-block;
+            /* Запазване на естествения цвят на текста в редовия код вместо червения стил на Bootstrap */
+            #content code {
+              color: inherit !important;
             }
+
         </style>
 	</head>
 	<body>
@@ -203,28 +181,36 @@
         </div>
 
 <script>
-  (function loadKaTeXAssets() {
+  // 1. Предварително зареждане на KaTeX v0.19.1 и marked.min.js
+  (function preloadRenderers() {
     const host = ['cdnjs', 'cloudflare', 'com'].join('.');
-    const base = 'https://' + host + '/ajax/libs/KaTeX/0.19.1';
+    const katexBase = 'https://' + host + '/ajax/libs/KaTeX/0.19.1';
 
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = base + '/katex.min.css';
+    link.href = katexBase + '/katex.min.css';
     document.head.appendChild(link);
 
     const katexJs = document.createElement('script');
-    katexJs.src = base + '/katex.min.js';
+    katexJs.src = katexBase + '/katex.min.js';
     katexJs.onload = function() {
       const autoRenderJs = document.createElement('script');
-      autoRenderJs.src = base + '/contrib/auto-render.min.js';
+      autoRenderJs.src = katexBase + '/contrib/auto-render.min.js';
       autoRenderJs.onload = function() {
-        renderKaTeXAndProtect();
+        renderKaTeXOnly();
       };
       document.head.appendChild(autoRenderJs);
     };
     document.head.appendChild(katexJs);
+
+    const markedJs = document.createElement('script');
+    markedJs.src = 'https://' + host + '/ajax/libs/marked/4.3.0/marked.min.js';
+    markedJs.async = true;
+    document.head.appendChild(markedJs);
   })();
 
+  window._rawOriginalMarkdown = '';
+  window._originalRenderedHTML = '';
   window._mdMathStore = [];
 
   function extractMathBeforeMarkdown(rawMarkdown) {
@@ -258,9 +244,8 @@
     });
   }
 
-  function renderKaTeXAndProtect() {
+  function renderKaTeXOnly() {
     const targetContainer = document.getElementById('content') || document.body;
-
     if (typeof window.renderMathInElement === 'function') {
       window.renderMathInElement(targetContainer, {
         delimiters: [
@@ -274,61 +259,172 @@
         ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
       });
     }
+  }
 
-    // 1. Разделяне на параграфите с <br> на самостоятелни редове
-    targetContainer.querySelectorAll('p').forEach(function(p) {
-      if (p.innerHTML.includes('<br')) {
-        const parts = p.innerHTML.split(/<br\s*\/?>/i);
-        if (parts.length > 1) {
-          const wrapper = document.createElement('div');
-          wrapper.style.marginBottom = '10px';
-          parts.forEach(function(partHtml) {
-            const lineDiv = document.createElement('div');
-            lineDiv.innerHTML = partHtml.trim();
-            wrapper.appendChild(lineDiv);
-          });
-          p.parentNode.replaceChild(wrapper, p);
-        }
+  // 2. Рендиране на Markdown (с възстановяване на таблиците и оригиналния HTML)
+  function applyStrapdownTableStyles(container) {
+    if (!container) return;
+    container.querySelectorAll('table').forEach(function(tbl) {
+      tbl.classList.add('table', 'table-striped', 'table-bordered');
+    });
+  }
+
+  function renderMarkdownString(mdText) {
+    const contentEl = document.getElementById('content');
+    if (!contentEl) return;
+
+    if (typeof renderLangToolbar === 'function') renderLangToolbar();
+    const toolbar = document.getElementById('md-lang-toolbar');
+    if (toolbar) toolbar.style.display = 'inline-flex';
+
+    if (mdText === window._rawOriginalMarkdown && window._originalRenderedHTML && contentEl.tagName.toLowerCase() !== 'textarea') {
+      contentEl.innerHTML = window._originalRenderedHTML;
+      return;
+    }
+
+    const protectedMd = extractMathBeforeMarkdown(mdText);
+
+    if (contentEl.tagName.toLowerCase() !== 'textarea') {
+      if (typeof window.marked === 'function') {
+        contentEl.innerHTML = window.marked(protectedMd);
+        restoreMathAfterMarkdown(contentEl);
+        applyStrapdownTableStyles(contentEl);
+        renderKaTeXOnly();
+      } else if (window.marked && typeof window.marked.parse === 'function') {
+        contentEl.innerHTML = window.marked.parse(protectedMd);
+        restoreMathAfterMarkdown(contentEl);
+        applyStrapdownTableStyles(contentEl);
+        renderKaTeXOnly();
+      }
+      return;
+    }
+
+    // Първоначално зареждане чрез strapdown.js
+    contentEl.value = protectedMd;
+    contentEl.textContent = protectedMd;
+    const strapDownScript = document.createElement('script');
+    strapDownScript.src = './libs/markdown/strapdown.js';
+    strapDownScript.onload = function() {
+      if (title === null || title === '') {
+        const navbar = document.querySelector('.navbar-inner');
+        if (navbar) navbar.style.display = 'none';
+      }
+      const rendered = document.getElementById('content');
+      restoreMathAfterMarkdown(rendered);
+      applyStrapdownTableStyles(rendered);
+      renderKaTeXOnly();
+      window._originalRenderedHTML = rendered.innerHTML;
+      if (typeof renderLangToolbar === 'function') renderLangToolbar();
+      if (toolbar) toolbar.style.display = 'inline-flex';
+    };
+    document.head.appendChild(strapDownScript);
+  }
+
+  // Помощна функция за превод на едно парче с автоматичен резервен сървър
+  async function fetchSingleChunkTranslation(chunk, targetLang) {
+    const host1 = ['translate', 'googleapis', 'com'].join('.');
+    const url1 = 'https://' + host1 + '/translate_a/single?client=gtx&sl=auto&tl=' + encodeURIComponent(targetLang) + '&dt=t';
+
+    try {
+      const res = await fetch(url1, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: 'q=' + encodeURIComponent(chunk)
+      });
+      if (!res.ok) throw new Error('Primary HTTP ' + res.status);
+      const data = await res.json();
+      let out = '';
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        data[0].forEach(function(seg) { if (seg && seg[0]) out += seg[0]; });
+      }
+      if (out) return out;
+    } catch (e1) {
+      // Резервен endpoint на Google Translate при временно ограничение (HTTP 429)
+      const host2 = ['clients5', 'google', 'com'].join('.');
+      const url2 = 'https://' + host2 + '/translate_a/t?client=dict-chrome-ex&sl=auto&tl=' + encodeURIComponent(targetLang);
+      const res2 = await fetch(url2, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: 'q=' + encodeURIComponent(chunk)
+      });
+      if (!res2.ok) throw new Error('Fallback HTTP ' + res2.status);
+      const data2 = await res2.json();
+      if (Array.isArray(data2)) {
+        return Array.isArray(data2[0]) ? data2[0][0] : String(data2[0]);
+      }
+    }
+    return chunk;
+  }
+
+  // 3. Превод на суровия Markdown на групи по 2 заявки (бързо и без блокиране)
+  async function translateMarkdownSource(rawMd, targetLang) {
+    const tokens = [];
+    const bt = String.fromCharCode(96);
+
+    const guardRegex = new RegExp(
+      '(' + bt + bt + bt + '[\\s\\S]*?' + bt + bt + bt +
+      '|' + bt + '[^' + bt + '\\n]+' + bt +
+      '|\\$\\$[\\s\\S]+?\\$\\$' +
+      '|\\\\\\[[\\s\\S]+?\\\\\\]' +
+      '|\\\\\\([\\s\\S]+?\\\\\\)' +
+      '|\\$(?!\\s)([^$\\n\\\\]|\\\\.)+?(?<!\\s)\\$' +
+      '|\\]\\([^)]+\\)' +
+      '|\\b[\\w-]+\\.(?:py|md|php|html|css|js|json|webp|png|jpg|mp3|mid|pdf|txt)\\b)',
+      'g'
+    );
+
+    const maskedMd = rawMd.replace(guardRegex, function(match) {
+      const id = '[[[' + tokens.length + ']]]';
+      tokens.push(match);
+      return id;
+    });
+
+    const paragraphs = maskedMd.split(/\n\n+/);
+    const chunks = [];
+    let currentChunk = '';
+
+    paragraphs.forEach(function(p) {
+      if ((currentChunk + '\n\n' + p).length > 2500 && currentChunk.length > 0) {
+        chunks.push(currentChunk);
+        currentChunk = p;
+      } else {
+        currentChunk = currentChunk ? (currentChunk + '\n\n' + p) : p;
       }
     });
+    if (currentChunk) chunks.push(currentChunk);
 
-    // 2. Защита на код и математически формули от преводача
-    targetContainer.querySelectorAll('pre, code, .katex, .katex-display').forEach(function(el) {
-      el.classList.add('notranslate');
-      el.setAttribute('translate', 'no');
-    });
+    const activeBtn = document.querySelector('#md-lang-toolbar button.active-lang');
+    const origBtnText = activeBtn ? activeBtn.textContent : '';
+    if (activeBtn) activeBtn.textContent = '⏳ ' + origBtnText;
 
-    // 3. Изолиране на текстовите възли около <code> и .katex в <span> с клас gt-seg
-    targetContainer.querySelectorAll('p, div, li, h1, h2, h3, h4, td, th').forEach(function(block) {
-      if (block.closest('pre, code, .katex')) return;
-      if (!block.querySelector('code, .katex')) return;
-
-      Array.from(block.childNodes).forEach(function(node) {
-        if (node.nodeType === Node.TEXT_NODE && node.nodeValue.trim().length > 0) {
-          const span = document.createElement('span');
-          span.className = 'gt-seg';
-          span.textContent = node.nodeValue.replace(/^ /, '\u00A0').replace(/ $/, '\u00A0');
-          block.replaceChild(span, node);
+    try {
+      const translatedChunks = [];
+      for (let i = 0; i < chunks.length; i += 2) {
+        const batch = chunks.slice(i, i + 2).map(function(c) {
+          return fetchSingleChunkTranslation(c, targetLang);
+        });
+        const results = await Promise.all(batch);
+        translatedChunks.push.apply(translatedChunks, results);
+        if (i + 2 < chunks.length) {
+          await new Promise(function(r) { setTimeout(r, 200); });
         }
+      }
+
+      let resultMd = translatedChunks.join('\n\n');
+      resultMd = resultMd.replace(/\\u200b/gi, '');
+
+      resultMd = resultMd.replace(/\[\[\[\s*(\d+)\s*\]\]\]/g, function(_, idx) {
+        return tokens[Number(idx)] !== undefined ? tokens[Number(idx)] : '';
       });
-    });
+
+      return resultMd;
+    } finally {
+      if (activeBtn) activeBtn.textContent = origBtnText;
+    }
   }
 </script>
 
 <script>
-  function clearGoogleTranslateCookies() {
-    const domain = location.hostname;
-    const parts = domain.split('.');
-    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
-    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=' + domain;
-    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=.' + domain;
-    if (parts.length >= 2) {
-      const rootDomain = parts.slice(-2).join('.');
-      document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=.' + rootDomain;
-    }
-  }
-  clearGoogleTranslateCookies();
-
   const BASE_LANGUAGES = [
     { code: 'orig', label: 'Orig' },
     { code: 'bg', label: 'BG' },
@@ -354,6 +450,7 @@
 
   const STORAGE_KEY = 'mviewerjs_extra_langs';
   let currentActiveLang = 'orig';
+  window._translatedMdCache = {};
 
   function getUserExtraLangs() {
     try {
@@ -383,8 +480,7 @@
     plusBtn.onclick = toggleLangPopup;
     toolbar.appendChild(plusBtn);
 
-    const userExtras = getUserExtraLangs();
-    userExtras.forEach(function(code) {
+    getUserExtraLangs().forEach(function(code) {
       const langObj = EXTRA_LANGUAGES.find(function(l) { return l.code === code; });
       if (langObj) {
         toolbar.appendChild(createLangButton(langObj.code, langObj.label));
@@ -426,9 +522,7 @@
           if (!updated.includes(lang.code)) updated.push(lang.code);
         } else {
           updated = updated.filter(function(c) { return c !== lang.code; });
-          if (currentActiveLang === lang.code) {
-            selectLanguage('orig');
-          }
+          if (currentActiveLang === lang.code) selectLanguage('orig');
         }
         saveUserExtraLangs(updated);
         renderLangToolbar();
@@ -450,76 +544,39 @@
     }
   });
 
-  function selectLanguage(targetLang) {
+  async function selectLanguage(targetLang) {
+    if (!window._rawOriginalMarkdown) return;
     currentActiveLang = targetLang;
     renderLangToolbar();
-    if (typeof renderKaTeXAndProtect === 'function') {
-      renderKaTeXAndProtect();
-    }
 
     if (targetLang === 'orig') {
-      clearGoogleTranslateCookies();
-
-      const gtIframe = document.querySelector('iframe.skiptranslate, .goog-te-banner-frame, .VIpgJd-ZVi9od-ORHb-OEVmcd');
-      if (gtIframe && gtIframe.contentDocument) {
-        const restoreBtn = gtIframe.contentDocument.querySelector('button[id*="restore"]');
-        if (restoreBtn) {
-          restoreBtn.click();
-          return;
-        }
-      }
-      location.reload();
+      renderMarkdownString(window._rawOriginalMarkdown);
       return;
     }
 
-    const gtCombo = document.querySelector('.goog-te-combo');
-    if (gtCombo) {
-      gtCombo.value = targetLang;
-      gtCombo.dispatchEvent(new Event('change'));
+    if (window._translatedMdCache[targetLang]) {
+      renderMarkdownString(window._translatedMdCache[targetLang]);
+      return;
     }
-  }
 
-  function googleTranslateElementInit() {
-    new google.translate.TranslateElement({
-      pageLanguage: 'auto',
-      autoDisplay: false
-    }, 'google_translate_element');
-  }
-
-  const mdObserver = new MutationObserver(function() {
-    const contentArea = document.getElementById('content');
-    const loadingDiv = document.getElementById('loading');
     const toolbar = document.getElementById('md-lang-toolbar');
+    if (toolbar) toolbar.style.opacity = '0.6';
 
-    const text = contentArea ? (contentArea.value || contentArea.textContent || '') : '';
-    const isLoaded = text.trim().length > 0 && (!loadingDiv || loadingDiv.style.display === 'none');
-
-    if (isLoaded) {
-      mdObserver.disconnect();
-      if (toolbar) toolbar.style.display = 'inline-flex';
-      if (typeof renderKaTeXAndProtect === 'function') {
-        renderKaTeXAndProtect();
+    try {
+      const translatedMd = await translateMarkdownSource(window._rawOriginalMarkdown, targetLang);
+      window._translatedMdCache[targetLang] = translatedMd;
+      if (currentActiveLang === targetLang) {
+        renderMarkdownString(translatedMd);
       }
+    } catch (err) {
+      console.error('Translation error:', err);
+      alert('Грешка при превода. Проверете интернет връзката.');
+    } finally {
+      if (toolbar) toolbar.style.opacity = '1';
     }
-  });
+  }
 
-  mdObserver.observe(document.body, { childList: true, subtree: true });
-
-  window.addEventListener('load', function() {
-    clearGoogleTranslateCookies();
-    renderLangToolbar();
-    if (typeof renderKaTeXAndProtect === 'function') {
-      renderKaTeXAndProtect();
-    }
-
-    var gtScript = document.createElement('script');
-    var sub = 'translate';
-    var dom = ['google', 'com'].join('.');
-    var path = '/translate_a/element.js?cb=googleTranslateElementInit';
-    gtScript.src = 'https://' + sub + '.' + dom + path;
-    gtScript.async = true;
-    document.body.appendChild(gtScript);
-  });
+  window.addEventListener('load', renderLangToolbar);
 </script>
 
 </body>
@@ -601,34 +658,11 @@
 			fileExt = file.substring(file.lastIndexOf('.') + 1);
 
             if (fileExt === 'md') {
-        		if(window.XMLHttpRequest) {
-        			xmlHttp = new XMLHttpRequest();
-        		} else {
-        			xmlHttp = new ActiveXObject('Microsoft.XMLHTTP');
-        		}
-
+        		xmlHttp = new XMLHttpRequest();
         		xmlHttp.onreadystatechange = function() {
-        			if(xmlHttp.readyState == 4 && xmlHttp.status == 200) {
-        				var content = document.getElementById('content');
-                        var protectedMd = extractMathBeforeMarkdown(xmlHttp.responseText);
-                        content.value = protectedMd;
-                        content.textContent = protectedMd;
-
-        				var strapDownScriptElement = document.createElement('script');
-        				strapDownScriptElement.setAttribute('src', './libs/markdown/strapdown.js');
-
-                        strapDownScriptElement.onload = function() {
-                            if (title === null || title === "") { 
-                                var navbar = document.querySelector('.navbar-inner');
-                                if (navbar) {
-                                    navbar.style.display = 'none';
-                                }
-                            }
-                            var renderedContent = document.getElementById('content');
-                            restoreMathAfterMarkdown(renderedContent);
-                            renderKaTeXAndProtect();
-                        };
-        				document.head.appendChild(strapDownScriptElement);
+        			if (xmlHttp.readyState == 4 && xmlHttp.status == 200) {
+        				window._rawOriginalMarkdown = xmlHttp.responseText;
+        				renderMarkdownString(window._rawOriginalMarkdown);
         			}
         		};
         		xmlHttp.open('GET', file + '?' + new Date().getTime(), true);
