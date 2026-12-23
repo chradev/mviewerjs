@@ -19,7 +19,7 @@ Web application to present the books made by children, based on images:
 - Watch the book "<a href="./theLittleMermaid/index.html">The Little Mermaid</a>" by Margaux Poncet, 2023 (web application based on TurnJS)
 
 
-## Experimental staff with media content web viewers (2025)
+## Experimental staff with media content web viewers (2025-2026)
 A special HTML / JavaScript multi-viewer <a href="https://github.com/chradev/mviewerjs/" target="_lank">mViewerJS</a> is developed and can be tested with the following links: 
 
 - Watch the book "<a href="./mviewerjs.html?pMode=2&pTime=5000&file=./books/pdfs/theLittleMermaid.pdf&mp3=./books/mids/Under_The_Sea_From_The_Little_Mermaid.mid&title=The Little Mermaid">The Little Mermaid</a>" by Margaux Poncet, 2023 (based on dFlip with MIDI sound)
@@ -37,8 +37,8 @@ A special HTML / JavaScript multi-viewer <a href="https://github.com/chradev/mvi
 - Markdown visualisation by mViewerJS:
     <a href="./mviewerjs.html?file=./books/mds/README.md&title=Adroid%20-%20the%20open%20S.T.E.A.M.%20robot%20platform">Adroid README.md</a>,
     <a href="./mviewerjs.html?mp3=./books/mp3s/Bond, Quixote.mp3&stt=30&file=./books/mds/README.md&title=Adroid%20-%20the%20open%20S.T.E.A.M.%20robot%20platform">with MP3 music</a>,
-    <a href="./mviewerjs.html?mp3=./books/mids/Beethoven, Fur Elise.mid&stt=30&file=./books/mds/README.md&title=Adroid%20-%20the%20open%20S.T.E.A.M.%20robot%20platform">with MIDI music</a>
-
+    <a href="./mviewerjs.html?mp3=./books/mids/Beethoven, Fur Elise.mid&stt=30&file=./books/mds/README.md&title=Adroid%20-%20the%20open%20S.T.E.A.M.%20robot%20platform">with MIDI music</a>,
+    <a href="./mviewerjs.html?file=./books/mds/CHEAT_SHEET.md&title=O'Club (Omni-directional Skill Club) - STEAM Workshop Cheat Sheet">O'Club CHEAT_SHEET.md</a>
 
 - More test links to watch PDF slideshow by mViewerJS and corresponding file structure:
     - <a href="./mviewerjs.html?pMode=1&pTime=2000&file=./books/pdfs/ExperianceSources.pdf&title=Big slide show">"Sources of the professional experience" dFlip book without music</a>
