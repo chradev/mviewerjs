@@ -39,7 +39,7 @@ A special HTML / JavaScript multi-viewer <a href="https://github.com/chradev/mvi
     <a href="./mviewerjs.html?mp3=./books/mp3s/Bond, Quixote.mp3&stt=30&file=./books/mds/README.md&title=Adroid%20-%20the%20open%20S.T.E.A.M.%20robot%20platform">with MP3 music</a>,
     <a href="./mviewerjs.html?mp3=./books/mids/Beethoven, Fur Elise.mid&stt=30&file=./books/mds/README.md&title=Adroid%20-%20the%20open%20S.T.E.A.M.%20robot%20platform">with MIDI music</a>
 
-- Markdown visualisation by mViewerJS with latest LaTeX improvements: <a href="./mviewerjs.html?file=./books/mds/CHEAT_SHEET.md&title=O'Club (Omni-directional Skill Club) - STEAM Workshop Cheat Sheet">O'Club CHEAT_SHEET.md</a>
+- Markdown with KaTeX math formulas & real-time translation by mViewerJS: <a href="./mviewerjs.html?file=./books/mds/CHEAT_SHEET.md&title=O'Club (Omni-directional Skill Club) - STEAM Workshop Cheat Sheet">O'Club CHEAT_SHEET.md</a>
 
 - More test links to watch PDF slideshow by mViewerJS and corresponding file structure:
     - <a href="./mviewerjs.html?pMode=1&pTime=2000&file=./books/pdfs/ExperianceSources.pdf&title=Big slide show">"Sources of the professional experience" dFlip book without music</a>
