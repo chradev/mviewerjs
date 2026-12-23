@@ -1,11 +1,11 @@
 #  mViewerJS 
 **Part of the [O'Club (Omni-directional Skill Club)](https://www.radevs.net/chradev/O-Club/) open STEAM & Edge AI ecosystem.**
 
-This is a project for a web multi-viewer written entirely in HTML and JavaScript. There are some more staff included in the current project. There are also some 3-rd party libraries with separate licensing. Some of the materials included are intended for children, and others are the result of my many years of work as a professional in the fields of physics, engineering, computer sciences and information technologies.
+This project is a browser-based multi-viewer built entirely with HTML and JavaScript, bundling additional materials alongside third-party tools under their own licenses. Its content ranges from resources designed for children to material drawn from decades of experience in mathematics, physics, engineering, computer science, and IT.
 
 ### Real-Time Markdown Translation & Math Rendering (new feature)
 
-Now `mViewerJS` provides a plenty of zero-backend client-side enhancements for Markdown (`.md`) documents. After the latest changes, it has become a pure HTML and JavaScript web multi-viewer built for STEAM education, engineering, physics, and computer science resources with true multilingual and LaTeX support:
+Now `mViewerJS` provides plenty of zero-backend client-side enhancements for Markdown (`.md`) documents. After the latest changes, it has become a pure HTML and JavaScript web multi-viewer built for STEAM education, engineering, physics, and computer science resources with true multilingual and LaTeX support:
 
 -   **Instant Translation Toolbar:** A floating bar (`| Orig | BG | EN | DE | FR | + |`) appears in the top-right corner when viewing Markdown files, enabling on-demand translation and instant reversion to the original text (`Orig`).
 -   **Custom Languages & Caching:** Clicking **`+`** lets readers add extra languages saved in `localStorage`, while session caching speeds up repeated switching.
@@ -13,12 +13,12 @@ Now `mViewerJS` provides a plenty of zero-backend client-side enhancements for M
 -   **Table & Print Integrity:** Preserves table borders and inline code styling across translations, and hides the toolbar in `@media print` for clean **Print to PDF** exports.
 -   **New library added**: The open-source <a href="https://cdnjs.com/libraries/KaTeX" target="_blank">KaTeX library ver. 0.19.1</a> is added to support Math typography.
 
-The main features of the mViewerJS is to help in the visualization of files like MD, PDF, MIDI, etc. The visualization is supported by a single file,  mviewerjs.html and includes:
+The main features of mViewerJS are to help in the visualization of files like MD, PDF, MIDI, etc. The visualization is supported by a single file,  mviewerjs.html and includes:
 - Markdown viewer
 - PDF flip book viewer based on dFlip and ViewerJS libraries
 - MP3 and MIDI support for PDF flip book visualization based on dFlip
 - Visualization while playing MP3 and MIDI files
-- [A poligon and Kock fractals viewer](pgviewer)
+- [A polygon and Koch fractals viewer](pgviewer)
 
  The following libraries are used in the project:
  - <a href="https://github.com/bahadirdogru/Turn.js-5/tree/master" target="_blank"> bahadirdogru / Turn.js-5 </a>
