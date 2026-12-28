@@ -18,6 +18,13 @@ mViewerJS features a floating engine-and-language bar (`● Cloud AI / ● WASM 
 - **KaTeX Math Typography:** Renders inline (`$...$`, `\(...\)`) and display (`$$...$$`, `\[...\]`) LaTeX formulas cleanly via KaTeX, using pre-parse regex guards to protect equations and code blocks.
 - **Table & Print Integrity:** Preserves table borders and inline code styling across translations, and hides the toolbar in `@media print` for clean **Print to PDF** exports.
 
+### Directory Layout for Offline WASM Models
+
+To enable `● WASM AI` without external internet access, place the WebAssembly runtime and quantized `int8` language pairs inside `./libs/bergamot/`:
+
+- `./libs/bergamot/bergamot-translator-worker.js` & `bergamot-translator-worker.wasm`
+- `./libs/bergamot/models/<pair>/` (`bgen`, `enbg`, `ende`, `enfr`, etc., containing `model.<pair>.intgemm.alphas.bin`, `lex.50.50.<pair>.s2t.bin`, and `vocab.<pair>.spm`)
+
 The main features of mViewerJS are to help in the visualization of files like MD, PDF, MIDI, etc. The visualization is supported by a single file,  mviewerjs.html and includes:
 - Markdown viewer
 - PDF flip book viewer based on dFlip and ViewerJS libraries
