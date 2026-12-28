@@ -479,13 +479,39 @@
 
     await initBergamotEngine();
     const tModelStart = performance.now();
-    const modelDir = './libs/bergamot/models/' + pairCode + '/';
 
-    const buffers = await Promise.all([
-      fetchCachedArrayBuffer(modelDir + 'model.' + pairCode + '.intgemm.alphas.bin'),
-      fetchCachedArrayBuffer(modelDir + 'lex.50.50.' + pairCode + '.s2t.bin'),
-      fetchCachedArrayBuffer(modelDir + 'vocab.' + pairCode + '.spm')
-    ]);
+    const localModelDir = './libs/bergamot/models/' + pairCode + '/';
+    const remoteModelDir = 'https://radevs.net' + pairCode + '/';
+
+    const fileNames = [
+      'model.' + pairCode + '.intgemm.alphas.bin',
+      'lex.50.50.' + pairCode + '.s2t.bin',
+      'vocab.' + pairCode + '.spm'
+    ];
+
+    async function loadModelBuffers(baseDir) {
+      return await Promise.all(
+        fileNames.map(function(name) {
+          return fetchCachedArrayBuffer(baseDir + name);
+        })
+      );
+    }
+
+    let buffers;
+    const isGitHubPages = window.location.hostname.toLowerCase().includes('github.io');
+
+    if (isGitHubPages) {
+      // На GitHub Pages зареждаме директно от radevs.net, без излишни 404 заявки
+      buffers = await loadModelBuffers(remoteModelDir);
+    } else {
+      try {
+        // При локално клониране или собствен сървър първо търсим в локалната папка models
+        buffers = await loadModelBuffers(localModelDir);
+      } catch (localErr) {
+        console.warn('[mViewerJS] Локалните модели за (' + pairCode + ') липсват, преминаване към radevs.net:', localErr);
+        buffers = await loadModelBuffers(remoteModelDir);
+      }
+    }
 
     function toAlignedMemory(arrayBuffer, alignment) {
       const bytes = new Uint8Array(arrayBuffer);
@@ -1390,4 +1416,3 @@
 		document.getElementById('loading').style.display = 'none';
 	</script>
 </html>
-
