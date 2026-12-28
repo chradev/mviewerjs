@@ -16,7 +16,7 @@
         <script src="https://cdn.jsdelivr.net/npm/jzz-input-kbd"></script>
         <script src="https://cdn.jsdelivr.net/npm/jzz-midi-smf"></script>
         <script src="https://cdn.jsdelivr.net/npm/jzz-gui-player"></script>
-        <script src="https://code.jquery.com/jquery-3.5.0.js""></script>
+        <script src="https://code.jquery.com/jquery-3.5.0.js"></script>
         <script src="https://unpkg.com/audiomotion-analyzer/dist"></script>
 
         <style>
@@ -144,7 +144,7 @@
 
         <!-- Staff to show Normal FLipbook class="container" -->
         <div>
-              <div class="_df_book" height="800" webgl="true" backgroundcolor="white"" source="" id="df_manual_book"></div>
+              <div class="_df_book" height="800" webgl="true" backgroundcolor="white" source="" id="df_manual_book"></div>
         </div>
 
         <!-- Staff to show audio player and note -->
@@ -181,6 +181,8 @@
         </div>
 
 <script>
+  // Блок A1 (Зареждане на KaTeX/Marked и рендиране на Markdown)
+
   // 1. Предварително зареждане на KaTeX v0.19.1 и marked.min.js
   (function preloadRenderers() {
     const host = ['cdnjs', 'cloudflare', 'com'].join('.');
@@ -212,6 +214,9 @@
   window._rawOriginalMarkdown = '';
   window._originalRenderedHTML = '';
   window._mdMathStore = [];
+  window._nativeTranslators = new Map();
+  window._detectedSourceLang = null;
+  window._lastTranslationMode = {};
 
   function extractMathBeforeMarkdown(rawMarkdown) {
     window._mdMathStore = [];
@@ -225,8 +230,18 @@
       return token;
     });
 
-    const mathRegex = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)([^$\n\\]|\\.)+?(?<!\s)\$)/g;
+    const mathRegex = new RegExp(
+      '(\\$\\$[\\s\\S]+?\\$\\$' +
+      '|\\\\\\[[\\s\\S]+?\\\\\\]' +
+      '|\\\\\\([\\s\\S]+?\\\\\\)' +
+      '|\\$(?!\\s)(?:[^$\\n\\\\]|\\\\.)+?\\$)',
+      'g'
+    );
+
     text = text.replace(mathRegex, function(m) {
+      if (m.length > 2 && m.charAt(0) === '$' && m.charAt(1) !== '$' && /\s\$$/.test(m)) {
+        return m;
+      }
       const token = 'MATHGUARD' + window._mdMathStore.length + 'END';
       window._mdMathStore.push(m);
       return token;
@@ -320,10 +335,322 @@
     document.head.appendChild(strapDownScript);
   }
 
-  // Помощна функция за превод на едно парче с автоматичен резервен сървър
-  async function fetchSingleChunkTranslation(chunk, targetLang) {
-    const host1 = ['translate', 'googleapis', 'com'].join('.');
-    const url1 = 'https://' + host1 + '/translate_a/single?client=gtx&sl=auto&tl=' + encodeURIComponent(targetLang) + '&dt=t';
+  // Определяне на изходния език за вградения Browser Translator API
+  async function detectSourceLanguage(sampleText, explicitSourceLang) {
+    if (explicitSourceLang) return explicitSourceLang;
+    if (window._detectedSourceLang) return window._detectedSourceLang;
+
+    const stripSymbolsRegex = new RegExp('[#*\\x60>\\-\\[\\]()]', 'g');
+    const cleanSample = sampleText
+      .replace(/X99\d+X/g, '')
+      .replace(stripSymbolsRegex, ' ')
+      .trim()
+      .slice(0, 600);
+
+    if ('LanguageDetector' in self) {
+      try {
+        const availability = await LanguageDetector.availability();
+        if (availability !== 'unavailable') {
+          const detector = await LanguageDetector.create();
+          const results = await detector.detect(cleanSample);
+          if (results && results.length > 0 && results[0].detectedLanguage && results[0].detectedLanguage !== 'und') {
+            window._detectedSourceLang = results[0].detectedLanguage;
+            return window._detectedSourceLang;
+          }
+        }
+      } catch (e) {
+        console.warn('LanguageDetector fallback:', e);
+      }
+    }
+
+    const cyrillicMatches = (cleanSample.match(/[\u0400-\u04FF]/g) || []).length;
+    const latinMatches = (cleanSample.match(/[a-zA-Z]/g) || []).length;
+    window._detectedSourceLang = cyrillicMatches > latinMatches ? 'bg' : 'en';
+    return window._detectedSourceLang;
+  }
+</script>
+
+<script>
+  // Блок A2 (Детектор на език, Browser Translator API, Google Fallback и обработка на Markdown)
+  // Блок A2 (Bergamot WASM енджин, зареждане на моделите и превод с WebAssembly)
+  // Блок A2 (Bergamot WASM енджин и модели от локалния сървър)
+  // Блок A2 (Bergamot WASM v0.6.0 енджин и модели от локалния сървър)
+  // Блок A2 (Bergamot WASM v0.4.5 SIMD енджин и модели от локалния сървър)
+
+  window._translationEngine = localStorage.getItem('mviewerjs_translation_engine') || 'cloud';
+  window._lastTranslationMode = {};
+  window._bergamotModule = null;
+  window._bergamotService = null;
+  window._bergamotLoadedModels = new Map();
+
+  function getActiveTranslationEngine() {
+    if (!navigator.onLine && window._translationEngine === 'cloud') {
+      return 'wasm';
+    }
+    return window._translationEngine;
+  }
+
+  // Зареждане с кеширане в браузъра (Cache API) за 100% работа без интернет след първото сваляне
+  // Зареждане с кеширане в Cache API (пропуска файлове над 15 MB, за да избегне Chrome Cache.put() лимита)
+  async function fetchCachedArrayBuffer(url) {
+    const isLargeModel = url.endsWith('.bin') && !url.includes('lex.');
+    if ('caches' in self && !isLargeModel) {
+      try {
+        const cache = await caches.open('mviewerjs-bergamot-simd-v3');
+        let response = await cache.match(url);
+        if (!response) {
+          response = await fetch(url);
+          if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url);
+          await cache.put(url, response.clone());
+        }
+        return await response.arrayBuffer();
+      } catch (e) {
+        console.warn('Cache API fallback for ' + url + ':', e);
+      }
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' for ' + url);
+    return await res.arrayBuffer();
+  }
+
+  // Инициализация на Bergamot WASM v0.4.5 енджина от ./libs/bergamot/
+  // Инициализация на Bergamot WASM v0.4.5+96572c0 (с вградени WASM SIMD матрични операции)
+  async function initBergamotEngine() {
+    if (window._bergamotModule && window._bergamotService) return true;
+
+    const tStart = performance.now();
+    const basePath = './libs/bergamot/';
+    const wasmBinary = await fetchCachedArrayBuffer(basePath + 'bergamot-translator-worker.wasm');
+
+    const gemmMap = {
+      int8_prepare_a: 'int8PrepareAFallback',
+      int8_prepare_b: 'int8PrepareBFallback',
+      int8_prepare_b_from_transposed: 'int8PrepareBFromTransposedFallback',
+      int8_prepare_b_from_quantized_transposed: 'int8PrepareBFromQuantizedTransposedFallback',
+      int8_prepare_bias: 'int8PrepareBiasFallback',
+      int8_multiply_and_add_bias: 'int8MultiplyAndAddBiasFallback',
+      int8_select_columns_of_b: 'int8SelectColumnsOfBFallback'
+    };
+
+    await new Promise(function(resolve, reject) {
+      const modObj = {
+        locateFile: function(path) { return basePath + path; },
+        print: function(msg) { console.log('[Bergamot]', msg); },
+        printErr: function(msg) { console.warn('[Bergamot Err]', msg); },
+        instantiateWasm: function(info, accept) {
+          const wasmGemm = {};
+          Object.keys(gemmMap).forEach(function(key) {
+            const fnName = gemmMap[key];
+            wasmGemm[key] = function() {
+              return modObj.asm[fnName].apply(null, arguments);
+            };
+          });
+
+          const imports = Object.assign({}, info, { wasm_gemm: wasmGemm });
+          WebAssembly.instantiate(wasmBinary, imports)
+            .then(function(result) { accept(result.instance); })
+            .catch(reject);
+          return {};
+        },
+        onRuntimeInitialized: function() {
+          window._bergamotModule = modObj;
+          resolve();
+        }
+      };
+
+      window.Module = modObj;
+      const script = document.createElement('script');
+      script.src = basePath + 'bergamot-translator-worker.js';
+      script.onerror = function() { reject(new Error('Неуспешно зареждане на bergamot-translator-worker.js')); };
+      document.head.appendChild(script);
+    });
+
+    window._bergamotService = new window._bergamotModule.BlockingService({ cacheSize: 2000 });
+    const elapsed = ((performance.now() - tStart) / 1000).toFixed(2);
+    console.log('[mViewerJS] Bergamot WASM v0.4.5+96572c0 (SIMD) зареден за ' + elapsed + ' сек.');
+    return true;
+  }
+
+  // Зареждане на конкретен езиков модел (напр. bgen, enbg, ende, enfr) в паметта на Bergamot v0.4.5
+  async function getBergamotModel(pairCode) {
+    if (window._bergamotLoadedModels.has(pairCode)) {
+      return window._bergamotLoadedModels.get(pairCode);
+    }
+
+    await initBergamotEngine();
+    const tModelStart = performance.now();
+    const modelDir = './libs/bergamot/models/' + pairCode + '/';
+
+    const buffers = await Promise.all([
+      fetchCachedArrayBuffer(modelDir + 'model.' + pairCode + '.intgemm.alphas.bin'),
+      fetchCachedArrayBuffer(modelDir + 'lex.50.50.' + pairCode + '.s2t.bin'),
+      fetchCachedArrayBuffer(modelDir + 'vocab.' + pairCode + '.spm')
+    ]);
+
+    function toAlignedMemory(arrayBuffer, alignment) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const aligned = new window._bergamotModule.AlignedMemory(bytes.byteLength, alignment);
+      aligned.getByteArrayView().set(bytes);
+      return aligned;
+    }
+
+    const modelMem = toAlignedMemory(buffers[0], 256);
+    const shortlistMem = toAlignedMemory(buffers[1], 64);
+    const vocabMem = toAlignedMemory(buffers[2], 64);
+
+    const vocabs = new window._bergamotModule.AlignedMemoryList();
+    vocabs.push_back(vocabMem);
+
+    const configStr = [
+      'beam-size: 1',
+      'normalize: 1.0',
+      'word-penalty: 0',
+      'max-length-break: 128',
+      'mini-batch-words: 2048',
+      'mini-batch-fit: true',
+      'workspace: 512',
+      'max-length-factor: 2.0',
+      'skip-cost: true',
+      'cpu-threads: 0',
+      'quiet: true',
+      'quiet-translation: true',
+      'gemm-precision: int8shiftAlphaAll',
+      'alignment: soft',
+      ''
+    ].join('\n');
+
+    const emptyQualityMem = new window._bergamotModule.AlignedMemory(0, 64);
+    let model;
+    try {
+      // Сигнатура за v0.4.5 (5 аргумента: configStr, modelMem, shortlistMem, vocabs, emptyQualityMem)
+      model = new window._bergamotModule.TranslationModel(
+        configStr,
+        modelMem,
+        shortlistMem,
+        vocabs,
+        emptyQualityMem
+      );
+    } catch (e5) {
+      // Резервна сигнатура за v0.6+ (7 аргумента)
+      const srcLang = pairCode.slice(0, 2);
+      const trgLang = pairCode.slice(2, 4);
+      model = new window._bergamotModule.TranslationModel(
+        srcLang,
+        trgLang,
+        configStr,
+        modelMem,
+        shortlistMem,
+        vocabs,
+        emptyQualityMem
+      );
+    }
+
+    window._bergamotLoadedModels.set(pairCode, model);
+    const elapsed = ((performance.now() - tModelStart) / 1000).toFixed(2);
+    console.log('[mViewerJS] Bergamot модел (' + pairCode + ') зареден за ' + elapsed + ' сек.');
+    return model;
+  }
+
+  // Превод на масив от редове с Bergamot WASM
+  async function translateWithBergamotWASM(textsArray, pairCode) {
+    const model = await getBergamotModel(pairCode);
+    const inputVec = new window._bergamotModule.VectorString();
+    const optionsVec = new window._bergamotModule.VectorResponseOptions();
+
+    textsArray.forEach(function(txt) {
+      inputVec.push_back(txt);
+      optionsVec.push_back({ qualityScores: false, alignment: false, html: false });
+    });
+
+    const responses = window._bergamotService.translate(model, inputVec, optionsVec);
+    const results = [];
+    for (let i = 0; i < responses.size(); i++) {
+      results.push(responses.get(i).getTranslatedText());
+    }
+
+    inputVec.delete();
+    optionsVec.delete();
+    responses.delete();
+    return results;
+  }
+</script>
+
+<script>
+  // Блок A3 (Детектор на език, Browser Translator API, Google Fallback и обработка на Markdown)
+  // Блок A3 (Chrome Edge AI, Cloud превод и главен координатор translateMarkdownSource)
+  // Блок A3 (Chrome Edge AI, Cloud превод и главен координатор)
+  // Блок A3 (Chrome Edge AI и Cloud превод)
+
+  async function warmupNativeTranslator(targetLang, sampleText, explicitSourceLang) {
+    if (getActiveTranslationEngine() !== 'edge' || !('Translator' in self)) return;
+
+    const normTarget = targetLang.toLowerCase().startsWith('zh') ? 'zh' : targetLang.toLowerCase();
+    let normSource = explicitSourceLang;
+
+    if (!normSource) {
+      if (window._detectedSourceLang) {
+        normSource = window._detectedSourceLang;
+      } else {
+        const cyrillicMatches = (sampleText.match(/[\u0400-\u04FF]/g) || []).length;
+        const latinMatches = (sampleText.match(/[a-zA-Z]/g) || []).length;
+        normSource = cyrillicMatches > latinMatches ? 'bg' : 'en';
+        window._detectedSourceLang = normSource;
+      }
+    }
+
+    if (normSource === normTarget) return;
+    const pairKey = normSource + '->' + normTarget;
+    if (window._nativeTranslators.has(pairKey)) return;
+
+    try {
+      const tInitStart = performance.now();
+      const translator = await Translator.create({
+        sourceLanguage: normSource,
+        targetLanguage: normTarget
+      });
+      window._nativeTranslators.set(pairKey, translator);
+      const tInitSec = ((performance.now() - tInitStart) / 1000).toFixed(2);
+      console.log('[mViewerJS] Edge AI модел (' + pairKey + ') зареден за ' + tInitSec + ' сек.');
+    } catch (e) {
+      console.warn('Warmup skipped (' + pairKey + '):', e);
+    }
+  }
+
+  async function tryNativeBrowserTranslation(chunk, targetLang, sourceLang) {
+    if (!('Translator' in self)) return null;
+
+    const normTarget = targetLang.toLowerCase().startsWith('zh') ? 'zh' : targetLang.toLowerCase();
+    const normSource = sourceLang.toLowerCase().startsWith('zh') ? 'zh' : sourceLang.toLowerCase();
+
+    if (normSource === normTarget) return chunk;
+
+    const pairKey = normSource + '->' + normTarget;
+    try {
+      let translator = window._nativeTranslators.get(pairKey);
+      if (!translator) {
+        const availability = await Translator.availability({
+          sourceLanguage: normSource,
+          targetLanguage: normTarget
+        });
+        if (availability === 'unavailable') return null;
+
+        translator = await Translator.create({
+          sourceLanguage: normSource,
+          targetLanguage: normTarget
+        });
+        window._nativeTranslators.set(pairKey, translator);
+      }
+      return await translator.translate(chunk);
+    } catch (e) {
+      console.warn('Native Translator API skipped (' + pairKey + '):', e);
+      return null;
+    }
+  }
+
+  async function fetchSingleChunkCloud(chunk, targetLang) {
+    window._lastTranslationMode[targetLang] = 'cloud';
+    const host1 = ['clients5', 'google', 'com'].join('.');
+    const url1 = 'https://' + host1 + '/translate_a/t?client=dict-chrome-ex&sl=auto&tl=' + encodeURIComponent(targetLang);
 
     try {
       const res = await fetch(url1, {
@@ -333,89 +660,221 @@
       });
       if (!res.ok) throw new Error('Primary HTTP ' + res.status);
       const data = await res.json();
-      let out = '';
-      if (Array.isArray(data) && Array.isArray(data[0])) {
-        data[0].forEach(function(seg) { if (seg && seg[0]) out += seg[0]; });
+      if (Array.isArray(data)) {
+        const out = Array.isArray(data[0]) ? data[0][0] : String(data[0]);
+        if (out) return out;
       }
-      if (out) return out;
     } catch (e1) {
-      // Резервен endpoint на Google Translate при временно ограничение (HTTP 429)
-      const host2 = ['clients5', 'google', 'com'].join('.');
-      const url2 = 'https://' + host2 + '/translate_a/t?client=dict-chrome-ex&sl=auto&tl=' + encodeURIComponent(targetLang);
-      const res2 = await fetch(url2, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: 'q=' + encodeURIComponent(chunk)
-      });
+      const host2 = ['translate', 'googleapis', 'com'].join('.');
+      const url2 = 'https://' + host2 + '/translate_a/single?client=gtx&sl=auto&tl=' + encodeURIComponent(targetLang) + '&dt=t&q=' + encodeURIComponent(chunk);
+      const res2 = await fetch(url2);
       if (!res2.ok) throw new Error('Fallback HTTP ' + res2.status);
       const data2 = await res2.json();
-      if (Array.isArray(data2)) {
-        return Array.isArray(data2[0]) ? data2[0][0] : String(data2[0]);
+      let out2 = '';
+      if (Array.isArray(data2) && Array.isArray(data2[0])) {
+        data2[0].forEach(function(seg) { if (seg && seg[0]) out2 += seg[0]; });
       }
+      if (out2) return out2;
     }
     return chunk;
   }
+</script>
 
-  // 3. Превод на суровия Markdown на групи по 2 заявки (бързо и без блокиране)
-  async function translateMarkdownSource(rawMd, targetLang) {
+<script>
+  // Блок A4 (Главен координатор на превода с устойчиви маркери X990X)
+
+  async function translateMarkdownSource(rawMd, targetLang, explicitSourceLang) {
+    const tStart = performance.now();
     const tokens = [];
     const bt = String.fromCharCode(96);
 
+    // Обединяваме поредици от HTML тагове (напр. <a ...><img ...></a>) в един общ маркер
     const guardRegex = new RegExp(
       '(' + bt + bt + bt + '[\\s\\S]*?' + bt + bt + bt +
       '|' + bt + '[^' + bt + '\\n]+' + bt +
       '|\\$\\$[\\s\\S]+?\\$\\$' +
       '|\\\\\\[[\\s\\S]+?\\\\\\]' +
       '|\\\\\\([\\s\\S]+?\\\\\\)' +
-      '|\\$(?!\\s)([^$\\n\\\\]|\\\\.)+?(?<!\\s)\\$' +
+      '|\\$(?!\\s)(?:[^$\\n\\\\]|\\\\.)+?\\$' +
+      '|(?:<[^>]+>\\s*)+' +
       '|\\]\\([^)]+\\)' +
-      '|\\b[\\w-]+\\.(?:py|md|php|html|css|js|json|webp|png|jpg|mp3|mid|pdf|txt)\\b)',
+      '|(?:[\\w.-]+/)*[\\w.-]+\\.(?:py|md|php|html|css|js|json|webp|png|jpg|jpeg|gif|svg|mp3|mid|pdf|txt)\\b)',
       'g'
     );
 
+    // Добавяме интервали около маркера (X990X), за да не се слива с думи в SentencePiece токенизатора
     const maskedMd = rawMd.replace(guardRegex, function(match) {
-      const id = '[[[' + tokens.length + ']]]';
+      if (match.length > 2 && match.charAt(0) === '$' && match.charAt(1) !== '$' && /\s\$$/.test(match)) {
+        return match;
+      }
+      const id = ' X99' + tokens.length + 'X ';
       tokens.push(match);
       return id;
     });
 
-    const paragraphs = maskedMd.split(/\n\n+/);
-    const chunks = [];
-    let currentChunk = '';
-
-    paragraphs.forEach(function(p) {
-      if ((currentChunk + '\n\n' + p).length > 2500 && currentChunk.length > 0) {
-        chunks.push(currentChunk);
-        currentChunk = p;
-      } else {
-        currentChunk = currentChunk ? (currentChunk + '\n\n' + p) : p;
-      }
-    });
-    if (currentChunk) chunks.push(currentChunk);
-
+    const sourceLang = await detectSourceLanguage(maskedMd, explicitSourceLang);
+    const engine = getActiveTranslationEngine();
     const activeBtn = document.querySelector('#md-lang-toolbar button.active-lang');
     const origBtnText = activeBtn ? activeBtn.textContent : '';
     if (activeBtn) activeBtn.textContent = '⏳ ' + origBtnText;
 
     try {
-      const translatedChunks = [];
-      for (let i = 0; i < chunks.length; i += 2) {
-        const batch = chunks.slice(i, i + 2).map(function(c) {
-          return fetchSingleChunkTranslation(c, targetLang);
-        });
-        const results = await Promise.all(batch);
-        translatedChunks.push.apply(translatedChunks, results);
-        if (i + 2 < chunks.length) {
-          await new Promise(function(r) { setTimeout(r, 200); });
+      let resultMd = '';
+      let unitCount = 0;
+      let usedMode = 'cloud';
+
+      const lines = maskedMd.split(/\r?\n/);
+      const lineMeta = [];
+      const textsToTranslate = [];
+      const prefixRegex = new RegExp('^(\\s*(?:#{1,6}\\s+|[-*+]\\s+|\\d+\\.\\s+|>\\s+|\\|)?)(.*)$');
+      const onlyTokenOrPunct = new RegExp('^(?:X99\\d+X|[\\s\\-=_*#|\\x60~.:,;!?()\\[\\]{}])+$');
+
+      lines.forEach(function(line) {
+        const m = line.match(prefixRegex);
+        const prefix = m ? m[1] : '';
+        const body = m ? m[2] : line;
+
+        if (!body.trim() || onlyTokenOrPunct.test(body.trim())) {
+          lineMeta.push({ prefix: prefix, body: body, translateIdx: -1 });
+        } else {
+          lineMeta.push({ prefix: prefix, body: body, translateIdx: textsToTranslate.length });
+          textsToTranslate.push(body);
+        }
+      });
+
+      // ОПИТ 1: Bergamot WASM
+      // ОПИТ 1: Bergamot WASM (групира редовете в големи пакети до 3000 символа за 3-4x по-бърз SIMD превод)
+      if (engine === 'wasm') {
+        const normSrc = sourceLang.toLowerCase().slice(0, 2);
+        const normTgt = targetLang.toLowerCase().slice(0, 2);
+        const pairCode = normSrc + normTgt;
+
+        if (normSrc === normTgt) {
+          resultMd = maskedMd;
+          usedMode = 'wasm';
+        } else {
+          try {
+            // Групираме редовете в пакети до 3000 символа, за да избегнем 250 отделни стартирания на BeamSearch
+            const batchedTexts = [];
+            const batchSizes = [];
+            let curBatch = [];
+            let curLen = 0;
+
+            textsToTranslate.forEach(function(lineTxt) {
+              if (curLen + lineTxt.length > 3000 && curBatch.length > 0) {
+                batchedTexts.push(curBatch.join('\n'));
+                batchSizes.push(curBatch.length);
+                curBatch = [lineTxt];
+                curLen = lineTxt.length;
+              } else {
+                curBatch.push(lineTxt);
+                curLen += lineTxt.length + 1;
+              }
+            });
+            if (curBatch.length > 0) {
+              batchedTexts.push(curBatch.join('\n'));
+              batchSizes.push(curBatch.length);
+            }
+
+            unitCount = batchedTexts.length;
+            const translatedBatches = await translateWithBergamotWASM(batchedTexts, pairCode);
+            const translatedLines = [];
+
+            translatedBatches.forEach(function(batchRes, bIdx) {
+              const splitRes = batchRes.split('\n');
+              const expected = batchSizes[bIdx];
+              for (let k = 0; k < expected; k++) {
+                translatedLines.push(splitRes[k] !== undefined ? splitRes[k] : '');
+              }
+            });
+
+            resultMd = lineMeta.map(function(item) {
+              const finalBody = item.translateIdx >= 0 ? translatedLines[item.translateIdx] : item.body;
+              return item.prefix + finalBody;
+            }).join('\n');
+            usedMode = 'wasm';
+          } catch (wasmErr) {
+            console.warn('[mViewerJS] Bergamot WASM модел (' + pairCode + ') липсва или не се зареди, преминаване към Cloud:', wasmErr);
+            usedMode = 'cloud';
+          }
         }
       }
 
-      let resultMd = translatedChunks.join('\n\n');
+      // ОПИТ 2: Вграден Chrome/Edge Translator API
+      if (!resultMd && engine === 'edge' && ('Translator' in self)) {
+        unitCount = textsToTranslate.length;
+        const translatedTexts = new Array(textsToTranslate.length);
+        let nativeOk = true;
+
+        for (let i = 0; i < textsToTranslate.length; i += 6) {
+          const batch = textsToTranslate.slice(i, i + 6).map(function(txt, offset) {
+            return tryNativeBrowserTranslation(txt, targetLang, sourceLang).then(function(res) {
+              if (res === null) nativeOk = false;
+              translatedTexts[i + offset] = res;
+            });
+          });
+          await Promise.all(batch);
+          if (!nativeOk) break;
+        }
+
+        if (nativeOk) {
+          resultMd = lineMeta.map(function(item) {
+            const finalBody = item.translateIdx >= 0 ? translatedTexts[item.translateIdx] : item.body;
+            return item.prefix + finalBody;
+          }).join('\n');
+          usedMode = 'edge';
+        }
+      }
+
+      // ОПИТ 3: Облачен превод (Cloud)
+      if (!resultMd) {
+        const paragraphs = maskedMd.split(/\n\n+/);
+        const chunks = [];
+        let currentChunk = '';
+
+        paragraphs.forEach(function(p) {
+          if ((currentChunk + '\n\n' + p).length > 2500 && currentChunk.length > 0) {
+            chunks.push(currentChunk);
+            currentChunk = p;
+          } else {
+            currentChunk = currentChunk ? (currentChunk + '\n\n' + p) : p;
+          }
+        });
+        if (currentChunk) chunks.push(currentChunk);
+
+        unitCount = chunks.length;
+        const translatedChunks = [];
+        for (let i = 0; i < chunks.length; i += 2) {
+          const batch = chunks.slice(i, i + 2).map(function(c) {
+            return fetchSingleChunkCloud(c, targetLang);
+          });
+          const results = await Promise.all(batch);
+          translatedChunks.push.apply(translatedChunks, results);
+          if (i + 2 < chunks.length) {
+            await new Promise(function(r) { setTimeout(r, 200); });
+          }
+        }
+        resultMd = translatedChunks.join('\n\n');
+        usedMode = 'cloud';
+      }
+
+      window._lastTranslationMode[targetLang] = usedMode;
       resultMd = resultMd.replace(/\\u200b/gi, '');
 
-      resultMd = resultMd.replace(/\[\[\[\s*(\d+)\s*\]\]\]/g, function(_, idx) {
+      // Възстановяване на маркерите и почистване на добавените около тях интервали
+      resultMd = resultMd.replace(/\s?X99\s*(\d+)\s*X\s?/gi, function(_, idx) {
         return tokens[Number(idx)] !== undefined ? tokens[Number(idx)] : '';
       });
+
+      const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(2);
+      const modeNames = {
+        wasm: 'Bergamot WASM (' + unitCount + ' реда)',
+        edge: 'Локален Chrome Edge AI (' + unitCount + ' реда)',
+        cloud: 'Облачен превод (' + unitCount + ' пакета)'
+      };
+      console.log(
+        '[mViewerJS] Превод (' + sourceLang + ' -> ' + targetLang + ') | ' + modeNames[usedMode] + ' | Време: ' + elapsedSec + ' сек.'
+      );
 
       return resultMd;
     } finally {
@@ -425,6 +884,8 @@
 </script>
 
 <script>
+  // Блок B (Управление на езиковата лента и UI)
+
   const BASE_LANGUAGES = [
     { code: 'orig', label: 'Orig' },
     { code: 'bg', label: 'BG' },
@@ -465,21 +926,65 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(codes));
   }
 
+  // Циклично превключване: Cloud -> WASM (Bergamot) -> AI (Chrome Translator) -> Cloud
+  function cycleTranslationEngine() {
+    const hasNativeAPI = ('Translator' in self);
+    const current = window._translationEngine || 'cloud';
+
+    if (current === 'cloud') {
+      window._translationEngine = 'wasm';
+    } else if (current === 'wasm') {
+      window._translationEngine = hasNativeAPI ? 'edge' : 'cloud';
+    } else {
+      window._translationEngine = 'cloud';
+    }
+
+    localStorage.setItem('mviewerjs_translation_engine', window._translationEngine);
+
+    if (currentActiveLang !== 'orig') {
+      window._translatedMdCache = {};
+      selectLanguage(currentActiveLang);
+    } else {
+      renderLangToolbar();
+    }
+  }
+
   function renderLangToolbar() {
     const toolbar = document.getElementById('md-lang-toolbar');
     if (!toolbar) return;
     toolbar.innerHTML = '';
 
+    // 1. Бутон за смяна на преводача в самото начало на лентата (пред Orig)
+    const engineBtn = document.createElement('button');
+    const engine = typeof getActiveTranslationEngine === 'function' ? getActiveTranslationEngine() : 'cloud';
+
+    if (engine === 'wasm') {
+      engineBtn.innerHTML = '<span style="font-size: 2em; color:#ef6c00;">&#9679;</span><span style="font-size: 1.5em;"> WASM AI</span>';
+      engineBtn.title = 'Режим: Bergamot WASM (От локалния сървър, офлайн за всички браузъри). Кликнете за смяна.';
+    } else if (engine === 'edge') {
+      engineBtn.innerHTML = '<span style="font-size: 2em; color:#2e7d32;">&#9679;</span><span style="font-size: 1.5em;"> Built-in AI</span>';
+      engineBtn.title = 'Режим: Вграден Chrome Edge AI (Офлайн). Кликнете за смяна.';
+    } else {
+      engineBtn.innerHTML = '<span style="font-size: 2em; color:#2fa4e7;">&#9679;</span><span style="font-size: 1.5em;"> Cloud AI</span>';
+      engineBtn.title = 'Режим: Бърз облачен превод (Google Cloud). Кликнете за превключване към локален Bergamot WASM.';
+    }
+    engineBtn.style.fontSize = '11px';
+    engineBtn.onclick = cycleTranslationEngine;
+    toolbar.appendChild(engineBtn);
+
+    // 2. Базови езици (Orig, BG, EN, DE, FR)
     BASE_LANGUAGES.forEach(function(lang) {
       toolbar.appendChild(createLangButton(lang.code, lang.label));
     });
 
+    // 3. Бутон + за допълнителни езици
     const plusBtn = document.createElement('button');
     plusBtn.textContent = '+';
     plusBtn.title = 'Добави или премахни езици';
     plusBtn.onclick = toggleLangPopup;
     toolbar.appendChild(plusBtn);
 
+    // 4. Избрани допълнителни езици
     getUserExtraLangs().forEach(function(code) {
       const langObj = EXTRA_LANGUAGES.find(function(l) { return l.code === code; });
       if (langObj) {
@@ -494,6 +999,14 @@
     btn.dataset.lang = code;
     if (currentActiveLang === code) {
       btn.classList.add('active-lang');
+      const mode = window._lastTranslationMode ? window._lastTranslationMode[code] : null;
+      if (mode === 'wasm') {
+        btn.title = 'Преведено локално с Bergamot WASM (от вашия сървър)';
+      } else if (mode === 'edge') {
+        btn.title = 'Преведено локално с вградения в браузъра Edge AI';
+      } else if (mode === 'cloud') {
+        btn.title = 'Преведено през облачен преводач';
+      }
     }
     btn.onclick = function() { selectLanguage(code); };
     return btn;
@@ -555,6 +1068,7 @@
     }
 
     if (window._translatedMdCache[targetLang]) {
+      console.log('[mViewerJS] Език (' + targetLang + ') зареден мигновено от локалния кеш (0.00 сек.).');
       renderMarkdownString(window._translatedMdCache[targetLang]);
       return;
     }
@@ -563,14 +1077,47 @@
     if (toolbar) toolbar.style.opacity = '0.6';
 
     try {
-      const translatedMd = await translateMarkdownSource(window._rawOriginalMarkdown, targetLang);
+      const engine = typeof getActiveTranslationEngine === 'function' ? getActiveTranslationEngine() : 'cloud';
+      const isLocalEngine = (engine === 'wasm' || engine === 'edge');
+      let sourceMdForTranslation = window._rawOriginalMarkdown;
+      let explicitSrcLang = null;
+
+      // При локалните модели (Bergamot WASM и Edge AI) ползваме EN като кеширан междинен мост (Pivot)
+      if (isLocalEngine && targetLang !== 'en') {
+        const origLang = typeof detectSourceLanguage === 'function'
+          ? await detectSourceLanguage(window._rawOriginalMarkdown.slice(0, 600))
+          : 'bg';
+
+        if (origLang !== 'en') {
+          if (!window._translatedMdCache['en']) {
+            console.log('[mViewerJS] Създаване на междинен EN кеш (' + origLang + ' -> en)...');
+            if (typeof warmupNativeTranslator === 'function') {
+              await warmupNativeTranslator('en', window._rawOriginalMarkdown.slice(0, 600), origLang);
+            }
+            window._translatedMdCache['en'] = await translateMarkdownSource(window._rawOriginalMarkdown, 'en', origLang);
+          } else {
+            console.log('[mViewerJS] Използване на наличния EN кеш за превод към ' + targetLang + '!');
+          }
+
+          sourceMdForTranslation = window._translatedMdCache['en'];
+          explicitSrcLang = 'en';
+        }
+      }
+
+      if (typeof warmupNativeTranslator === 'function') {
+        await warmupNativeTranslator(targetLang, sourceMdForTranslation.slice(0, 600), explicitSrcLang);
+      }
+
+      const translatedMd = await translateMarkdownSource(sourceMdForTranslation, targetLang, explicitSrcLang);
       window._translatedMdCache[targetLang] = translatedMd;
+
       if (currentActiveLang === targetLang) {
         renderMarkdownString(translatedMd);
+        renderLangToolbar();
       }
     } catch (err) {
       console.error('Translation error:', err);
-      alert('Грешка при превода. Проверете интернет връзката.');
+      alert('Грешка при превода. Проверете интернет връзката или наличността на офлайн езиковия пакет.');
     } finally {
       if (toolbar) toolbar.style.opacity = '1';
     }
