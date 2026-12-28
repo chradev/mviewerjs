@@ -13,6 +13,7 @@ mViewerJS features a floating engine-and-language bar (`● Cloud AI / ● WASM 
   2. **`● WASM AI` (Self-Hosted Offline Engine):** Runs quantized 8-bit (`int8`) **Bergamot / Marian NMT** models locally on the user's CPU via 128-bit WebAssembly SIMD (`./libs/bergamot/models/`). Works 100% offline across all modern browsers and operating systems (Windows, Linux, macOS, Android, iOS; Chrome, Firefox, Edge, Safari) with automatic `Cache API` storage.
   3. **`● Built-in AI` (Browser Edge AI):** Uses the native `Translator` and `LanguageDetector` APIs built into desktop Chromium browsers (Chrome 138+ / Edge 148+) with zero server model transfer after initial download.
 - **Cached English Pivot Bridge (`EN Pivot Cache`):** For local engines (`● WASM AI` and `● Built-in AI`), English acts as a cached intermediate hub when translating into third languages (e.g., `BG ➔ EN ➔ DE/FR`), avoiding redundant first-pass computation on subsequent switches.
+- **Zero-Bloat 3-Tier Model Resolution (Local ➔ radevs.net ➔ Hugging Face CDN):** To keep the repository lightweight without large binary files, WASM models are resolved automatically from local storage (`./libs/bergamot/models/<pair>/`, skipped on `github.io`), falling back to the primary mirror (`radevs.net`) for core pairs (`bgen`, `enbg`, `ende`, `enfr`) and Hugging Face public Mozilla/Bergamot mirrors for extra languages added via **+**. Hovering over the active language button displays the loaded model pair and source.
 - **Syntax, Formula & Asset Protection:** Pre-parse guards mask code blocks, KaTeX equations, raw HTML tags (`<img>`, `<a>`), and relative asset paths using tokenization-safe markers (`X99nX`), keeping layouts and images intact across all translation modes.
 - **Custom Languages & Print Integrity:** Readers can add extra languages via **+** (persisted in `localStorage`), while `@media print` rules automatically hide UI controls for clean **Print to PDF** exports.
 - **KaTeX Math Typography:** Renders inline (`$...$`, `\(...\)`) and display (`$$...$$`, `\[...\]`) LaTeX formulas cleanly via KaTeX, using pre-parse regex guards to protect equations and code blocks.
@@ -24,6 +25,8 @@ To enable `● WASM AI` without external internet access, place the WebAssembly 
 
 - `./libs/bergamot/bergamot-translator-worker.js` & `bergamot-translator-worker.wasm`
 - `./libs/bergamot/models/<pair>/` (`bgen`, `enbg`, `ende`, `enfr`, etc., containing `model.<pair>.intgemm.alphas.bin`, `lex.50.50.<pair>.s2t.bin`, and `vocab.<pair>.spm`)
+
+If the `models/` directory is omitted (such as on GitHub Pages or lightweight clones), `mViewerJS` automatically fetches and caches the required model files on demand from `radevs.net` and Hugging Face CDN.
 
 The main features of mViewerJS are to help in the visualization of files like MD, PDF, MIDI, etc. The visualization is supported by a single file,  mviewerjs.html and includes:
 - Markdown viewer
