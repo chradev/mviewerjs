@@ -1,16 +1,22 @@
 #  mViewerJS 
 **Part of the [O'Club (Omni-directional Skill Club)](https://www.radevs.net/chradev/O-Club/) open STEAM & Edge AI ecosystem.**
 
-This project is a browser-based multi-viewer built entirely with HTML and JavaScript, bundling additional materials alongside third-party tools under their own licenses. Its content ranges from resources designed for children to material drawn from decades of experience in mathematics, physics, engineering, computer science, and IT.
+mViewerJS is a single-file, zero-backend browser multi-viewer built on **Local-First / Zero-Bloat** principles using pure HTML, JavaScript and bundling additional materials alongside third-party tools and libraries under their own licenses. It renders educational, scientific, and engineering materials — from children's illustrated books to advanced mathematics, physics, computer science, IT, and system blueprints—directly in the client browser.
 
-### Real-Time Markdown Translation & Math Rendering (new feature)
 
-Now `mViewerJS` provides plenty of zero-backend client-side enhancements for Markdown (`.md`) documents. After the latest changes, it has become a pure HTML and JavaScript web multi-viewer built for STEAM education, engineering, physics, and computer science resources with true multilingual and LaTeX support:
+### Three-Tier Hybrid Translation & Edge AI Autonomy (New)
 
--   **Instant Translation Toolbar:** A floating bar (`| Orig | BG | EN | DE | FR | + |`) appears in the top-right corner when viewing Markdown files, enabling on-demand translation and instant reversion to the original text (`Orig`).
--   **Custom Languages & Caching:** Clicking **`+`** lets readers add extra languages saved in `localStorage`, while session caching speeds up repeated switching.
--   **KaTeX Math Typography:** Renders inline (`$...$`, `\(...\)`) and display (`$$...$$`, `\[...\]`) LaTeX formulas cleanly via KaTeX, using pre-parse regex guards to protect equations and code blocks.
--   **Table & Print Integrity:** Preserves table borders and inline code styling across translations, and hides the toolbar in `@media print` for clean **Print to PDF** exports.
+mViewerJS features a floating engine-and-language bar (`● Cloud AI / ● WASM AI / ● Built-in AI | Orig | BG | EN | DE | FR | +`) in the top-right corner when viewing Markdown (`.md`) documents:
+
+- **Three-Tier Cascading Translation Engine:**
+  1. **`● Cloud AI` (Default Online):** Fast neural translation via cloud endpoints for maximum contextual fluency and instant response.
+  2. **`● WASM AI` (Self-Hosted Offline Engine):** Runs quantized 8-bit (`int8`) **Bergamot / Marian NMT** models locally on the user's CPU via 128-bit WebAssembly SIMD (`./libs/bergamot/models/`). Works 100% offline across all modern browsers and operating systems (Windows, Linux, macOS, Android, iOS; Chrome, Firefox, Edge, Safari) with automatic `Cache API` storage.
+  3. **`● Built-in AI` (Browser Edge AI):** Uses the native `Translator` and `LanguageDetector` APIs built into desktop Chromium browsers (Chrome 138+ / Edge 148+) with zero server model transfer after initial download.
+- **Cached English Pivot Bridge (`EN Pivot Cache`):** For local engines (`● WASM AI` and `● Built-in AI`), English acts as a cached intermediate hub when translating into third languages (e.g., `BG ➔ EN ➔ DE/FR`), avoiding redundant first-pass computation on subsequent switches.
+- **Syntax, Formula & Asset Protection:** Pre-parse guards mask code blocks, KaTeX equations, raw HTML tags (`<img>`, `<a>`), and relative asset paths using tokenization-safe markers (`X99nX`), keeping layouts and images intact across all translation modes.
+- **Custom Languages & Print Integrity:** Readers can add extra languages via **+** (persisted in `localStorage`), while `@media print` rules automatically hide UI controls for clean **Print to PDF** exports.
+- **KaTeX Math Typography:** Renders inline (`$...$`, `\(...\)`) and display (`$$...$$`, `\[...\]`) LaTeX formulas cleanly via KaTeX, using pre-parse regex guards to protect equations and code blocks.
+- **Table & Print Integrity:** Preserves table borders and inline code styling across translations, and hides the toolbar in `@media print` for clean **Print to PDF** exports.
 
 The main features of mViewerJS are to help in the visualization of files like MD, PDF, MIDI, etc. The visualization is supported by a single file,  mviewerjs.html and includes:
 - Markdown viewer
