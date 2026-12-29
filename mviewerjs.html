@@ -123,6 +123,92 @@
               color: inherit !important;
             }
 
+            /* Втори ред под езиковата лента за бутона на съдържанието (TOC) */
+            #md-toc-bar {
+              display: none;
+              position: fixed;
+              top: 50px;
+              right: 15px;
+              z-index: 99998;
+              font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+              font-size: 13px;
+              box-sizing: border-box;
+            }
+
+            #md-toc-toggle {
+              width: 100%;
+              box-sizing: border-box;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              background: rgba(255, 255, 255, 0.96);
+              border: 1px solid #2fa4e7;
+              border-radius: 6px;
+              box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+              padding: 4px 12px;
+              cursor: pointer;
+              color: #333;
+              font-weight: 600;
+              transition: background 0.15s, color 0.15s;
+            }
+
+            #md-toc-toggle:hover {
+              background: #e8f4fc;
+              color: #1976d2;
+            }
+
+            /* Падащ списък със съдържанието */
+            #md-toc-dropdown {
+              display: none;
+              position: fixed;
+              top: 84px;
+              right: 15px;
+              z-index: 100000;
+              box-sizing: border-box;
+              background: #fff;
+              border: 1px solid #2fa4e7;
+              border-radius: 6px;
+              box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+              padding: 6px 0;
+              max-width: 92vw;
+              max-height: 70vh;
+              overflow-y: auto;
+              overflow-x: hidden;
+              font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+              font-size: 13px;
+            }
+
+            #md-toc-dropdown a {
+              display: block;
+              padding: 5px 14px;
+              color: #333;
+              text-decoration: none;
+              line-height: 1.35;
+              border-bottom: 1px solid #f2f2f2;
+              transition: background 0.12s, color 0.12s;
+            }
+
+            #md-toc-dropdown a:last-child {
+              border-bottom: none;
+            }
+
+            #md-toc-dropdown a:hover {
+              background: #e8f4fc;
+              color: #1976d2;
+            }
+
+            #md-toc-dropdown a.toc-h1 { font-weight: 700; padding-left: 12px; }
+            #md-toc-dropdown a.toc-h2 { font-weight: 600; padding-left: 22px; }
+            #md-toc-dropdown a.toc-h3 { font-weight: 400; padding-left: 34px; font-size: 12.5px; }
+            #md-toc-dropdown a.toc-h4 { font-weight: 400; padding-left: 46px; font-size: 12px; color: #555; }
+
+            @media print {
+              #md-toc-bar,
+              #md-toc-dropdown {
+                display: none !important;
+                visibility: hidden !important;
+              }
+            }
         </style>
 	</head>
 	<body>
@@ -139,6 +225,12 @@
 
         <!-- Изскачащ панел с отметки за допълнителни езици -->
         <div id="md-lang-popup" class="notranslate" translate="no"></div>
+
+        <!-- Втори ред: бутон и падащ списък за автоматично съдържание (TOC) -->
+        <div id="md-toc-bar" class="notranslate" translate="no">
+          <button id="md-toc-toggle" type="button" title="Toggle Table of Contents">📑 Contents &#9662;</button>
+        </div>
+        <div id="md-toc-dropdown" class="notranslate" translate="no"></div>
 
 		<textarea theme="cerulean-chr" style="display:none;" id="content"></textarea>
 
@@ -294,6 +386,7 @@
 
     if (mdText === window._rawOriginalMarkdown && window._originalRenderedHTML && contentEl.tagName.toLowerCase() !== 'textarea') {
       contentEl.innerHTML = window._originalRenderedHTML;
+      if (typeof buildMarkdownTOC === 'function') buildMarkdownTOC();
       return;
     }
 
@@ -305,11 +398,13 @@
         restoreMathAfterMarkdown(contentEl);
         applyStrapdownTableStyles(contentEl);
         renderKaTeXOnly();
+        if (typeof buildMarkdownTOC === 'function') buildMarkdownTOC();
       } else if (window.marked && typeof window.marked.parse === 'function') {
         contentEl.innerHTML = window.marked.parse(protectedMd);
         restoreMathAfterMarkdown(contentEl);
         applyStrapdownTableStyles(contentEl);
         renderKaTeXOnly();
+        if (typeof buildMarkdownTOC === 'function') buildMarkdownTOC();
       }
       return;
     }
@@ -331,6 +426,7 @@
       window._originalRenderedHTML = rendered.innerHTML;
       if (typeof renderLangToolbar === 'function') renderLangToolbar();
       if (toolbar) toolbar.style.display = 'inline-flex';
+      if (typeof buildMarkdownTOC === 'function') buildMarkdownTOC();
     };
     document.head.appendChild(strapDownScript);
   }
@@ -1057,6 +1153,7 @@
         toolbar.appendChild(createLangButton(langObj.code, langObj.label));
       }
     });
+    syncTocLayout();
   }
 
   function createLangButton(code, label) {
@@ -1199,6 +1296,138 @@
       if (toolbar) toolbar.style.opacity = '1';
     }
   }
+
+  // Автоматично генериране на съдържание (TOC) от заглавията в #content
+  function buildMarkdownTOC() {
+    const contentEl = document.getElementById('content');
+    const tocBar = document.getElementById('md-toc-bar');
+    const tocDropdown = document.getElementById('md-toc-dropdown');
+    const tocToggle = document.getElementById('md-toc-toggle');
+    if (!contentEl || !tocBar || !tocDropdown || !tocToggle) return;
+
+    tocDropdown.style.display = 'none';
+
+    const headings = contentEl.querySelectorAll('h1, h2, h3, h4');
+    if (!headings || headings.length === 0) {
+      tocBar.style.display = 'none';
+      return;
+    }
+
+    tocDropdown.innerHTML = '';
+    let count = 0;
+
+    headings.forEach(function(h, idx) {
+      const text = (h.textContent || '').trim();
+      if (!text) return;
+
+      h.id = 'md-sec-' + idx;
+
+      const level = h.tagName.toLowerCase(); // h1, h2, h3, h4
+      const item = document.createElement('a');
+      item.href = '#' + h.id;
+      item.textContent = text;
+      item.className = 'toc-' + level;
+
+      item.onclick = function(e) {
+        e.preventDefault();
+        tocDropdown.style.display = 'none';
+        tocToggle.innerHTML = '📑 Contents (' + count + ') &#9662;';
+        const yOffset = -90;
+        const y = h.getBoundingClientRect().top + window.pageYOffset + yOffset;
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      };
+
+      tocDropdown.appendChild(item);
+      count++;
+    });
+
+    if (count > 0) {
+      tocBar.style.display = 'block';
+      tocToggle.innerHTML = '📑 Contents (' + count + ') &#9662;';
+      if (typeof syncTocLayout === 'function') syncTocLayout();
+    } else {
+      tocBar.style.display = 'none';
+    }
+  }
+
+  // Опция за ширината на падащия списък на съдържанието:
+  // true  -> разширява се автоматично по най-дългия текст (минимум колкото горния тулбар)
+  // false -> фиксирана ширина, равна точно на горния тулбар
+  window._tocAutoFitWidth = true;
+
+  // Синхронизиране на ширината и вертикалната позиция на TOC с горната езикова лента
+  function syncTocLayout() {
+    const langToolbar = document.getElementById('md-lang-toolbar');
+    const tocBar = document.getElementById('md-toc-bar');
+    const tocDropdown = document.getElementById('md-toc-dropdown');
+    if (!langToolbar || !tocBar || !tocDropdown) return;
+
+    const rect = langToolbar.getBoundingClientRect();
+    if (rect.width > 0) {
+      const toolbarWidth = Math.round(rect.width);
+      const exactWidth = toolbarWidth + 'px';
+      const topBarPos = Math.round(rect.bottom + 4) + 'px';
+
+      tocBar.style.width = exactWidth;
+      tocBar.style.top = topBarPos;
+
+      const barRect = tocBar.getBoundingClientRect();
+      tocDropdown.style.top = (barRect.height > 0 ? Math.round(barRect.bottom + 4) : Math.round(rect.bottom + 36)) + 'px';
+
+      const links = tocDropdown.querySelectorAll('a');
+      if (window._tocAutoFitWidth) {
+        // Разширяване по най-дългия ред, но не по-тясно от горния тулбар
+        links.forEach(function(a) { a.style.whiteSpace = 'nowrap'; });
+        tocDropdown.style.width = 'max-content';
+        tocDropdown.style.minWidth = exactWidth;
+        tocDropdown.style.maxWidth = '92vw';
+
+        // Ако текстът надхвърли 92vw на тесен екран, разрешаваме пренасяне
+        if (tocDropdown.scrollWidth > tocDropdown.clientWidth + 2) {
+          links.forEach(function(a) { a.style.whiteSpace = 'normal'; });
+        }
+      } else {
+        links.forEach(function(a) { a.style.whiteSpace = 'normal'; });
+        tocDropdown.style.width = exactWidth;
+        tocDropdown.style.minWidth = '';
+      }
+    }
+  }
+
+  (function initTocEvents() {
+    const tocToggle = document.getElementById('md-toc-toggle');
+    const tocDropdown = document.getElementById('md-toc-dropdown');
+    if (!tocToggle || !tocDropdown) return;
+
+    tocToggle.onclick = function(e) {
+      e.stopPropagation();
+      const isOpen = tocDropdown.style.display === 'block';
+      const langPopup = document.getElementById('md-lang-popup');
+      if (langPopup) langPopup.style.display = 'none';
+
+      if (isOpen) {
+        tocDropdown.style.display = 'none';
+        tocToggle.innerHTML = tocToggle.innerHTML.replace('&#9652;', '&#9662;').replace('▴', '▾');
+      } else {
+        if (typeof syncTocLayout === 'function') syncTocLayout();
+        tocDropdown.style.display = 'block';
+        tocToggle.innerHTML = tocToggle.innerHTML.replace('&#9662;', '&#9652;').replace('▾', '▴');
+      }
+    };
+
+    document.addEventListener('click', function(e) {
+      if (!tocDropdown.contains(e.target) && e.target !== tocToggle) {
+        if (tocDropdown.style.display === 'block') {
+          tocDropdown.style.display = 'none';
+          tocToggle.innerHTML = tocToggle.innerHTML.replace('&#9652;', '&#9662;').replace('▴', '▾');
+        }
+      }
+    });
+
+    window.addEventListener('resize', function() {
+      if (typeof syncTocLayout === 'function') syncTocLayout();
+    });
+  })();
 
   window.addEventListener('load', renderLangToolbar);
 </script>
