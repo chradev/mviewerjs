@@ -5,7 +5,7 @@ mViewerJS is a single-file, zero-backend browser multi-viewer built on **Local-F
 
 ### 📖 Architectural Context & Multi-Platform Benchmarks
 
-For a deeper look into the real-world motivation, architectural design, and empirical performance of `mViewerJS`, check out the included **[O’Club Master Blueprint v3.7](https://chradev.github.io/mviewerjs/mviewerjs.html?file=./books/mds/O-Club_Master_Blueprint_v3.7.md)** ([raw Markdown](./books/O-Club_Master_Blueprint_v3.7.md)). In particular, **Sections 14.2 & 14.3** detail the reader's *Local-First / Zero-Bloat* integration, real-time hybrid translation architecture, and comparative benchmark results across multiple hardware and virtualized platforms (Intel Core Gen 3/9/11, macOS, Proxmox VE VMs with/without GPU passthrough, and Raspberry Pi 5 ARM64).
+For a deeper look into the real-world motivation, architectural design, and empirical performance of `mViewerJS`, check out the included **[O’Club Master Blueprint v3.7](https://chradev.github.io/mviewerjs/mviewerjs.html?file=./books/mds/O-Club_Master_Blueprint_v3.7.md)** ([raw Markdown](./books/mds/O-Club_Master_Blueprint_v3.7.md)). In particular, **Sections 14.2 & 14.3** detail the reader's *Local-First / Zero-Bloat* integration, real-time hybrid translation architecture, and comparative benchmark results across multiple hardware and virtualized platforms (Intel Core Gen 3/9/11, macOS, Proxmox VE VMs with/without GPU passthrough, and Raspberry Pi 5 ARM64).
 
 ### Three-Tier Hybrid Translation & Edge AI Autonomy (New)
 
