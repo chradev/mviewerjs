@@ -431,7 +431,7 @@
     document.head.appendChild(strapDownScript);
   }
 
-  // Определяне на изходния език за вградения Browser Translator API
+  // Определяне на изходния език (с таймаут защита срещу увисване на ARM64/Linux)
   async function detectSourceLanguage(sampleText, explicitSourceLang) {
     if (explicitSourceLang) return explicitSourceLang;
     if (window._detectedSourceLang) return window._detectedSourceLang;
@@ -443,25 +443,43 @@
       .trim()
       .slice(0, 600);
 
+    const cyrillicMatches = (cleanSample.match(/[\u0400-\u04FF]/g) || []).length;
+    const latinMatches = (cleanSample.match(/[a-zA-Z]/g) || []).length;
+    const heuristicLang = cyrillicMatches > latinMatches ? 'bg' : 'en';
+
+    // В режим Cloud AI използваме директно бързата евристика, за да не блокираме на ARM64/Linux
+    const activeEngine = (typeof getActiveTranslationEngine === 'function') ? getActiveTranslationEngine() : 'cloud';
+    if (activeEngine === 'cloud') {
+      window._detectedSourceLang = heuristicLang;
+      return heuristicLang;
+    }
+
     if ('LanguageDetector' in self) {
       try {
-        const availability = await LanguageDetector.availability();
-        if (availability !== 'unavailable') {
-          const detector = await LanguageDetector.create();
-          const results = await detector.detect(cleanSample);
-          if (results && results.length > 0 && results[0].detectedLanguage && results[0].detectedLanguage !== 'und') {
-            window._detectedSourceLang = results[0].detectedLanguage;
-            return window._detectedSourceLang;
-          }
-        }
+        const detected = await Promise.race([
+          (async function() {
+            const availability = await LanguageDetector.availability();
+            if (availability !== 'unavailable') {
+              const detector = await LanguageDetector.create();
+              const results = await detector.detect(cleanSample);
+              if (results && results.length > 0 && results[0].detectedLanguage && results[0].detectedLanguage !== 'und') {
+                return results[0].detectedLanguage;
+              }
+            }
+            return heuristicLang;
+          })(),
+          new Promise(function(resolve) {
+            setTimeout(function() { resolve(heuristicLang); }, 1000);
+          })
+        ]);
+        window._detectedSourceLang = detected;
+        return detected;
       } catch (e) {
         console.warn('LanguageDetector fallback:', e);
       }
     }
 
-    const cyrillicMatches = (cleanSample.match(/[\u0400-\u04FF]/g) || []).length;
-    const latinMatches = (cleanSample.match(/[a-zA-Z]/g) || []).length;
-    window._detectedSourceLang = cyrillicMatches > latinMatches ? 'bg' : 'en';
+    window._detectedSourceLang = heuristicLang;
     return window._detectedSourceLang;
   }
 </script>
@@ -765,6 +783,13 @@
     if (window._nativeTranslators.has(pairKey)) return;
 
     try {
+      if (typeof Translator.availability === 'function') {
+        const avail = await Translator.availability({
+          sourceLanguage: normSource,
+          targetLanguage: normTarget
+        });
+        if (avail === 'unavailable') return;
+      }
       const tInitStart = performance.now();
       const translator = await Translator.create({
         sourceLanguage: normSource,
@@ -844,6 +869,7 @@
 
 <script>
   // Блок A4 (Главен координатор на превода с устойчиви маркери X990X)
+
 
   async function translateMarkdownSource(rawMd, targetLang, explicitSourceLang) {
     const tStart = performance.now();
