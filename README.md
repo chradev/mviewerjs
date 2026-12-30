@@ -3,6 +3,9 @@
 
 mViewerJS is a single-file, zero-backend browser multi-viewer built on **Local-First / Zero-Bloat** principles using pure HTML, JavaScript and bundling additional materials alongside third-party tools and libraries under their own licenses. It renders educational, scientific, and engineering materials — from children's illustrated books to advanced mathematics, physics, computer science, IT, and system blueprints—directly in the client browser.
 
+### 📖 Architectural Context & Multi-Platform Benchmarks
+
+For a deeper look into the real-world motivation, architectural design, and empirical performance of `mViewerJS`, check out the included **[O’Club Master Blueprint v3.7](https://chradev.github.io/mviewerjs/mviewerjs.html?file=./books/mds/O-Club_Master_Blueprint_v3.7.md)** ([raw Markdown](./books/O-Club_Master_Blueprint_v3.7.md)). In particular, **Sections 14.2 & 14.3** detail the reader's *Local-First / Zero-Bloat* integration, real-time hybrid translation architecture, and comparative benchmark results across multiple hardware and virtualized platforms (Intel Core Gen 3/9/11, macOS, Proxmox VE VMs with/without GPU passthrough, and Raspberry Pi 5 ARM64).
 
 ### Three-Tier Hybrid Translation & Edge AI Autonomy (New)
 
